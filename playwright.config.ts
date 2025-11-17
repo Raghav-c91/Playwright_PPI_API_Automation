@@ -1,0 +1,36 @@
+import { defineConfig, devices } from '@playwright/test';
+import * as dotenv from 'dotenv';
+
+dotenv.config();
+
+const env = process.env.ENV?.toLowerCase();
+const baseURL = env === 'qa'
+  ? 'https://ppi-api.qual.card91.in/'
+  : env === 'sb'
+    ? 'https://ppi-api.sb.card91.in/'
+    : process.env.BASE_URL || 'https://jsonplaceholder.typicode.com';
+
+export default defineConfig({
+  testDir: './tests',
+  fullyParallel: false,
+  forbidOnly: !!process.env.CI,
+  retries: process.env.CI ? 2 : 0,
+  workers: 1,
+  reporter: [
+    ['html', { outputFolder: 'reports/html' }],
+    ['json', { outputFile: 'reports/json/results.json' }],
+    ['list']
+  ],
+  use: {
+    baseURL,
+    extraHTTPHeaders: {
+      'Accept': 'application/json',
+      'Content-Type': 'application/json',
+    },
+    trace: 'retain-on-failure',
+  },
+  timeout: 30000,
+  expect: {
+    timeout: 10000,
+  },
+});

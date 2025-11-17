@@ -1,0 +1,17 @@
+import { ApiClient } from '../clients/apiClient';
+import type { APIResponse } from '@playwright/test';
+
+export class CardholderApi {
+  private readonly endpoint = '/issuance/v1/cardholders';
+
+  constructor(private client: ApiClient) {}
+
+  async createCardholder(payload: Record<string, any>, token: string): Promise<APIResponse> {
+    return await this.client.post(this.endpoint, payload, {
+      timeout: 60000,
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+  }
+}

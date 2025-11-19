@@ -1,9 +1,11 @@
 import { TestDataGenerator } from '../../../utils/testDataGenerator';
 import { ORG_ID, CARD_PROGRAM_ID, CARD_PROGRAM_WALLET_ID } from '../../../constants/org.constants';
+import {
+  DEFAULT_ORG_ID,
+  DEFAULT_CARD_PROGRAM_ID,
+  DEFAULT_WALLET_ID,
+} from '../../../constants/defaults';
 
-const DEFAULT_ORG_ID = '251110091924563ID1OID5943724';
-const DEFAULT_CARD_PROGRAM_ID = '251110091945986ID1CP0283482';
-const DEFAULT_WALLET_ID = '132df542-f598-4a5f-9ccb-7886506ad07a';
 const GENDERS: Array<'M' | 'F' | 'T'> = ['M', 'F', 'T'];
 
 export interface CardholderPayload extends Record<string, unknown> {
@@ -103,4 +105,22 @@ export function buildCardholderPayload(orgId?: string, overrides: CardholderPayl
   });
 
   return payload;
+}
+
+export function buildCardLoadPayload(
+  cardId: string,
+  walletId: string,
+  amount: string = '100000'
+): Record<string, unknown> {
+  return {
+    cardId,
+    wallets: [
+      {
+        walletId,
+        amount,
+      },
+    ],
+    narration: `Automated load ${TestDataGenerator.generateAlphaString(3)}`,
+    refId: TestDataGenerator.generateRandomString(10),
+  };
 }

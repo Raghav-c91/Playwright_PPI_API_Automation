@@ -80,7 +80,7 @@ export class LoginTokenHelper {
       loggedAdminType = 'ISSUER_ADMIN';
     }
 
-    return {
+    const tokenDetails: LoginTokenDetails = {
       token: tokenValue,
       userId: payload?.user?.id,
       loggedAdminName: payload?.user?.name,

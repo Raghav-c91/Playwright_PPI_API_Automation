@@ -5,6 +5,8 @@ import { CardProgramApi } from '../../../apis/cardPrograms';
 import { CardProgramWalletApi } from '../../../apis/cardProgramWallets';
 import { IssuerApprovalsApi } from '../../../apis/issuerApprovals';
 import { CardholderApi } from '../../../apis/cardholders';
+import { OrgMoneyLoadApi } from '../../../apis/orgMoneyLoad';
+import { CardLoadApi } from '../../../apis/cardLoad';
 import { LoginTokenHelper, LoginTokenDetails } from '../../../utils/loginTokenHelper';
 import {
   ORG_ID,
@@ -14,7 +16,7 @@ import {
   setCardProgramId,
   setCardProgramWalletId,
 } from '../../../constants/org.constants';
-import { setCardId } from '../../../constants/cardholder.constants';
+import { CARD_ID, setCardId } from '../../../constants/cardholder.constants';
 import {
   attachJsonRequest,
   attachJsonResponse,
@@ -26,11 +28,12 @@ import {
   buildCardProgramPayload,
   buildCardProgramWalletPayload,
   buildOrgApprovalPayload,
+  buildOrgMoneyLoadPayload,
   extractCardProgramId,
   extractOrgId,
   extractWalletId,
 } from '../orgs/payloads';
-import { buildCardholderPayload } from '../cardholders/payloadBuilder';
+import { buildCardholderPayload, buildCardLoadPayload } from '../cardholders/payloadBuilder';
 
 test.describe('AUSF Setup Workflow', () => {
   test.describe.configure({ mode: 'serial', timeout: 180000 });
@@ -43,6 +46,8 @@ test.describe('AUSF Setup Workflow', () => {
   let cardProgramWalletApi: CardProgramWalletApi;
   let issuerApprovalsApi: IssuerApprovalsApi;
   let cardholderApi: CardholderApi;
+  let orgMoneyLoadApi: OrgMoneyLoadApi;
+  let cardLoadApi: CardLoadApi;
 
   test.beforeAll(async ({ request }) => {
     tokenHelper = new LoginTokenHelper(request);
@@ -56,6 +61,8 @@ test.describe('AUSF Setup Workflow', () => {
     cardProgramWalletApi = new CardProgramWalletApi(apiClient);
     issuerApprovalsApi = new IssuerApprovalsApi(apiClient);
     cardholderApi = new CardholderApi(apiClient);
+    orgMoneyLoadApi = new OrgMoneyLoadApi(apiClient);
+    cardLoadApi = new CardLoadApi(apiClient);
   });
 
   test('should create AUSF org successfully', async ({}, testInfo) => {
@@ -111,6 +118,33 @@ test.describe('AUSF Setup Workflow', () => {
       headers: response.headers(),
       body,
       name: 'org-approval-response-debug-log',
+    });
+
+    expect([200, 201, 202]).toContain(response.status());
+    expect(body).toBeTruthy();
+  });
+
+  test('should load money to org successfully', async ({}, testInfo) => {
+    if (!ORG_ID) {
+      throw new Error('ORG_ID not available for money load.');
+    }
+
+    const payload = buildOrgMoneyLoadPayload(ORG_ID, '1000000');
+    await attachJsonRequest(testInfo, {
+      url: '/issuance/v1/orgs/money/load',
+      token: tokenDetails.token,
+      payload,
+      name: 'org-money-load-request-debug-log',
+    });
+
+    const response = await orgMoneyLoadApi.loadMoney(payload, tokenDetails.token);
+    const body = await safeParseBody(response);
+
+    await attachJsonResponse(testInfo, {
+      status: response.status(),
+      headers: response.headers(),
+      body,
+      name: 'org-money-load-response-debug-log',
     });
 
     expect([200, 201, 202]).toContain(response.status());
@@ -286,6 +320,37 @@ test.describe('AUSF Setup Workflow', () => {
         body: Buffer.from(createdCardholderId, 'utf-8'),
       });
     }
+  });
+
+  test('should load card successfully', async ({}, testInfo) => {
+    if (!CARD_ID) {
+      throw new Error('CARD_ID not available for card load.');
+    }
+
+    if (!CARD_PROGRAM_WALLET_ID) {
+      throw new Error('CARD_PROGRAM_WALLET_ID not available for card load.');
+    }
+
+    const payload = buildCardLoadPayload(CARD_ID, CARD_PROGRAM_WALLET_ID, '100000');
+    await attachJsonRequest(testInfo, {
+      url: '/issuance/v1/card/load',
+      token: tokenDetails.token,
+      payload,
+      name: 'card-load-request-debug-log',
+    });
+
+    const response = await cardLoadApi.loadCard(payload, tokenDetails.token);
+    const body = await safeParseBody(response);
+
+    await attachJsonResponse(testInfo, {
+      status: response.status(),
+      headers: response.headers(),
+      body,
+      name: 'card-load-response-debug-log',
+    });
+
+    expect([200, 201, 202]).toContain(response.status());
+    expect(body).toBeTruthy();
   });
 });
 

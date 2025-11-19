@@ -42,8 +42,10 @@ export function buildAusfOrgPayload(): Record<string, unknown> {
     ],
     documents: [],
     branchId: null,
-    walletBased: false,
+    walletBased : false,
     visible: false,
+    brandTag: "",
+    vanNumber: TestDataGenerator.generateRandomDigits(11)
   };
 }
 
@@ -110,6 +112,18 @@ export function buildCardProgramApprovalPayload(cardProgramId: string): Record<s
     entityId: cardProgramId,
     entityType: 'CARD_PROGRAM',
     issuerCode: AUSF_ISSUER_CODE,
+  };
+}
+
+export function buildOrgMoneyLoadPayload(orgId: string, amount: string = '1000000'): Record<string, unknown> {
+  const transferDate = new Date().toISOString().split('T')[0];
+  return {
+    issuerCode: AUSF_ISSUER_CODE,
+    orgId,
+    amount,
+    utrNumber: TestDataGenerator.generateRandomDigits(12),
+    transferDate,
+    txnMode: 'IMPS',
   };
 }
 

@@ -4,14 +4,18 @@ import { OrgApi } from '../../../apis/orgs';
 import { CardProgramApi } from '../../../apis/cardPrograms';
 import { CardProgramWalletApi } from '../../../apis/cardProgramWallets';
 import { IssuerApprovalsApi } from '../../../apis/issuerApprovals';
+import { OrgMoneyLoadApi } from '../../../apis/orgMoneyLoad';
+import { CardLoadApi } from '../../../apis/cardLoad';
 import { LoginTokenHelper, LoginTokenDetails } from '../../../utils/loginTokenHelper';
 import {
   ORG_ID,
   CARD_PROGRAM_ID,
+  CARD_PROGRAM_WALLET_ID,
   setOrgId,
   setCardProgramId,
   setCardProgramWalletId,
 } from '../../../constants/org.constants';
+import { CARD_ID } from '../../../constants/cardholder.constants';
 import {
   attachJsonRequest,
   attachJsonResponse,
@@ -23,10 +27,14 @@ import {
   buildCardProgramPayload,
   buildCardProgramWalletPayload,
   buildOrgApprovalPayload,
+  buildOrgMoneyLoadPayload,
   extractCardProgramId,
   extractOrgId,
   extractWalletId,
 } from './payloads';
+import { DefaultsManager } from '../../../utils/defaultsManager';
+
+const ENV = process.env.ENV || 'qa';
 
 let tokenHelper: LoginTokenHelper;
 let apiClient: ApiClient;
@@ -34,6 +42,8 @@ let orgApi: OrgApi;
 let cardProgramApi: CardProgramApi;
 let cardProgramWalletApi: CardProgramWalletApi;
 let issuerApprovalsApi: IssuerApprovalsApi;
+let orgMoneyLoadApi: OrgMoneyLoadApi;
+let cardLoadApi: CardLoadApi;
 let tokenDetails: LoginTokenDetails;
 let orgApproved = false;
 let cardProgramCreated = false;
@@ -53,9 +63,11 @@ test.describe('Org API', () => {
     cardProgramApi = new CardProgramApi(apiClient);
     cardProgramWalletApi = new CardProgramWalletApi(apiClient);
     issuerApprovalsApi = new IssuerApprovalsApi(apiClient);
+    orgMoneyLoadApi = new OrgMoneyLoadApi(apiClient);
+    cardLoadApi = new CardLoadApi(apiClient);
   });
 
-  test('should create AUSF org successfully', async ({}, testInfo) => {
+  test('should create AUSF org successfully', async ({ }, testInfo) => {
     const payload = buildAusfOrgPayload();
     await attachJsonRequest(testInfo, {
       url: '/issuance/v1/orgs/primary/saveOrgDetails',
@@ -78,6 +90,7 @@ test.describe('Org API', () => {
     const createdOrgId = extractOrgId(body);
     if (createdOrgId) {
       setOrgId(createdOrgId);
+      DefaultsManager.updateDefaults(ENV, { DEFAULT_ORG_ID: createdOrgId });
       await testInfo.attach('created-org-id', {
         contentType: 'text/plain',
         body: Buffer.from(createdOrgId, 'utf-8'),
@@ -85,7 +98,7 @@ test.describe('Org API', () => {
     }
   });
 
-  test('should approve AUSF org successfully', async ({}, testInfo) => {
+  test('should approve AUSF org successfully', async ({ }, testInfo) => {
     if (!ORG_ID) {
       throw new Error('ORG_ID not set. Run the org creation test first to capture orgId.');
     }
@@ -113,7 +126,34 @@ test.describe('Org API', () => {
     orgApproved = true;
   });
 
-  test('should create card program for AUSF org successfully', async ({}, testInfo) => {
+  test('should load money to org successfully', async ({ }, testInfo) => {
+    if (!ORG_ID) {
+      throw new Error('ORG_ID not set. Run the org creation test first to capture orgId.');
+    }
+
+    const payload = buildOrgMoneyLoadPayload(ORG_ID, '1000000');
+    await attachJsonRequest(testInfo, {
+      url: '/issuance/v1/orgs/money/load',
+      token: tokenDetails.token,
+      payload,
+      name: 'org-money-load-request-debug-log',
+    });
+
+    const response = await orgMoneyLoadApi.loadMoney(payload, tokenDetails.token);
+    const body = await safeParseBody(response);
+
+    await attachJsonResponse(testInfo, {
+      status: response.status(),
+      headers: response.headers(),
+      body,
+      name: 'org-money-load-response-debug-log',
+    });
+
+    expect([200, 201, 202]).toContain(response.status());
+    expect(body).toBeTruthy();
+  });
+
+  test('should create card program for AUSF org successfully', async ({ }, testInfo) => {
     if (!ORG_ID) {
       throw new Error('ORG_ID not set. Run the org creation test first to capture orgId.');
     }
@@ -145,6 +185,7 @@ test.describe('Org API', () => {
     const createdCardProgramId = extractCardProgramId(body);
     if (createdCardProgramId) {
       setCardProgramId(createdCardProgramId);
+      DefaultsManager.updateDefaults(ENV, { DEFAULT_CARD_PROGRAM_ID: createdCardProgramId });
       cardProgramCreated = true;
       await testInfo.attach('created-card-program-id', {
         contentType: 'text/plain',
@@ -153,7 +194,7 @@ test.describe('Org API', () => {
     }
   });
 
-  test('should approve card program successfully', async ({}, testInfo) => {
+  test('should approve card program successfully', async ({ }, testInfo) => {
     if (!CARD_PROGRAM_ID) {
       throw new Error('CARD_PROGRAM_ID not set. Run the card program creation test first to capture cardProgramId.');
     }
@@ -184,7 +225,7 @@ test.describe('Org API', () => {
     expect(body).toBeTruthy();
   });
 
-  test('should create wallet for card program successfully', async ({}, testInfo) => {
+  test('should create wallet for card program successfully', async ({ }, testInfo) => {
     if (!ORG_ID) {
       throw new Error('ORG_ID not set. Run the org creation test first to capture orgId.');
     }
@@ -220,6 +261,7 @@ test.describe('Org API', () => {
     const createdWalletId = extractWalletId(body);
     if (createdWalletId) {
       setCardProgramWalletId(createdWalletId);
+      DefaultsManager.updateDefaults(ENV, { DEFAULT_WALLET_ID: createdWalletId });
       cardProgramWalletCreated = true;
       await testInfo.attach('created-card-program-wallet-id', {
         contentType: 'text/plain',
@@ -228,4 +270,3 @@ test.describe('Org API', () => {
     }
   });
 });
-

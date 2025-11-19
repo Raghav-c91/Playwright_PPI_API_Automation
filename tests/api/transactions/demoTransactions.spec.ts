@@ -3,21 +3,16 @@ import { ApiClient } from '../../../clients/apiClient';
 import { LoginTokenHelper, LoginTokenDetails } from '../../../utils/loginTokenHelper';
 import { CardholderApi } from '../../../apis/cardholders';
 import { DemoTransactionApi } from '../../../apis/demoTransactions';
-import { buildCardholderPayload } from '../cardholders/payloadBuilder';
+import { buildDemoTxnPayload, TXN_TYPES } from './payloadBuilder';
 import { CARD_ID } from '../../../constants/cardholder.constants';
-
-const TXN_TYPES = ['ATM', 'ECOM', 'POS', 'TAP'] as const;
-type TxnType = (typeof TXN_TYPES)[number];
+import { safeParseBody } from '../helpers/apiTestUtils';
+import { FALLBACK_CARD_ID } from '../../../constants/defaults';
 
 let apiClient: ApiClient;
 let tokenHelper: LoginTokenHelper;
-let cardholderApi: CardholderApi;
 let demoTransactionApi: DemoTransactionApi;
 let tokenDetails: LoginTokenDetails;
 let cardId: string;
-let cardholderCreationError: string | null = null;
-
-const endpoint = '/issuance/v1/demoTxn';
 
 test.describe('Demo Transactions API', () => {
   test.describe.configure({ mode: 'serial' });
@@ -30,10 +25,10 @@ test.describe('Demo Transactions API', () => {
     // Use the cardholder ID produced by the first Cardholder API test only
     if (CARD_ID) {
       cardId = CARD_ID;
-      return;
+    } else {
+      console.log('CARD_ID not set. Using FALLBACK_CARD_ID for demo transactions.');
+      cardId = FALLBACK_CARD_ID;
     }
-
-    cardholderCreationError = 'Cardholder ID not available. Ensure "should create a cardholder successfully" runs first.';
   });
 
   test.beforeEach(async ({ request }) => {
@@ -42,15 +37,14 @@ test.describe('Demo Transactions API', () => {
   });
 
   test.beforeEach(async () => {
-    if (!cardId && CARD_ID) cardId = CARD_ID;
     // Brief wait to allow backend propagation after card creation (if needed)
     await new Promise((r) => setTimeout(r, 1500));
   });
 
   for (const txnType of TXN_TYPES) {
-    test(`should perform ${txnType} transaction successfully`, async ({}, testInfo) => {
+    test(`should perform ${txnType} transaction successfully`, async ({ }, testInfo) => {
       if (!cardId) {
-        throw new Error(cardholderCreationError ?? 'Cardholder ID not available for transaction.');
+        throw new Error('Card ID not available for transaction.');
       }
 
       await testInfo.attach('card-id', {
@@ -89,29 +83,3 @@ test.describe('Demo Transactions API', () => {
     });
   }
 });
-
-function buildDemoTxnPayload(cardIdValue: string, txnType: TxnType) {
-  return {
-    cardId: cardIdValue,
-    txnType,
-    amount: '2',
-    merchantName: 'AMAXON',
-    merchantCity: 'ONLINE',
-    merchantId: '1234',
-    terminalId: '1234',
-    merchantCategoryCode: '1234',
-    pin: '0001',
-  };
-}
-
-async function safeParseBody(response: import('@playwright/test').APIResponse) {
-  try {
-    return await response.json();
-  } catch {
-    try {
-      return await response.text();
-    } catch {
-      return '<unreadable response body>';
-    }
-  }
-}

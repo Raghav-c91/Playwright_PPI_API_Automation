@@ -8,7 +8,7 @@ const baseURL = env === 'qa'
   ? 'https://ppi-api.qual.card91.in/'
   : env === 'sb'
     ? 'https://ppi-api.sb.card91.in/'
-    : process.env.BASE_URL || 'https://jsonplaceholder.typicode.com';
+    : process.env.BASE_URL || 'https://ppi-api.qual.card91.in/';
 
 export default defineConfig({
   testDir: './tests',

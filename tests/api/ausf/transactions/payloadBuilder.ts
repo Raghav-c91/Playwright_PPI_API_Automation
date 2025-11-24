@@ -1,4 +1,4 @@
-import { TestDataGenerator } from '../../../utils/testDataGenerator';
+import { TestDataGenerator } from '../../../../utils/testDataGenerator';
 
 export const TXN_TYPES = ['ATM', 'ECOM', 'POS', 'TAP'] as const;
 export type TxnType = (typeof TXN_TYPES)[number];

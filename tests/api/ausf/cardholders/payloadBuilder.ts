@@ -1,10 +1,10 @@
-import { TestDataGenerator } from '../../../utils/testDataGenerator';
-import { ORG_ID, CARD_PROGRAM_ID, CARD_PROGRAM_WALLET_ID } from '../../../constants/org.constants';
+import { TestDataGenerator } from '../../../../utils/testDataGenerator';
+import { ORG_ID, CARD_PROGRAM_ID, CARD_PROGRAM_WALLET_ID } from '../../../../constants/ausf/org.constants';
 import {
   DEFAULT_ORG_ID,
   DEFAULT_CARD_PROGRAM_ID,
   DEFAULT_WALLET_ID,
-} from '../../../constants/defaults';
+} from '../../../../constants/ausf/defaults';
 
 const GENDERS: Array<'M' | 'F' | 'T'> = ['M', 'F', 'T'];
 
@@ -121,6 +121,6 @@ export function buildCardLoadPayload(
       },
     ],
     narration: `Automated load ${TestDataGenerator.generateAlphaString(3)}`,
-    refId: TestDataGenerator.generateRandomString(10),
+    loadViaAccountSource: 'CORPORATE_ACC',
   };
 }

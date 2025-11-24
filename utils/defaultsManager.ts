@@ -15,43 +15,53 @@ interface DefaultsData {
 }
 
 export class DefaultsManager {
-    private static defaultsPath = path.join(__dirname, '../constants/defaults.json');
+    /**
+     * Get the defaults file path for a specific issuer
+     * @param issuer - The issuer code (ausf or csc)
+     */
+    private static getDefaultsPath(issuer: string = 'ausf'): string {
+        return path.join(__dirname, `../constants/${issuer.toLowerCase()}/defaults.json`);
+    }
 
     /**
-     * Update specific default values for a given environment
+     * Update specific default values for a given environment and issuer
      * @param env - The environment (qa, sb, etc.)
      * @param updates - Partial updates to apply to the defaults
+     * @param issuer - The issuer code (ausf or csc), defaults to 'ausf'
      */
-    static updateDefaults(env: string, updates: Partial<DefaultValues>): void {
+    static updateDefaults(env: string, updates: Partial<DefaultValues>, issuer: string = 'ausf'): void {
         try {
-            const data: DefaultsData = JSON.parse(fs.readFileSync(this.defaultsPath, 'utf-8'));
+            const defaultsPath = this.getDefaultsPath(issuer);
+            const data: DefaultsData = JSON.parse(fs.readFileSync(defaultsPath, 'utf-8'));
             const envKey = env.toLowerCase();
 
             if (!data[envKey]) {
-                console.warn(`Environment '${envKey}' not found in defaults.json. Creating new entry.`);
+                console.warn(`Environment '${envKey}' not found in ${issuer} defaults.json. Creating new entry.`);
                 data[envKey] = { ...data.qa }; // Initialize with QA defaults
             }
 
             data[envKey] = { ...data[envKey], ...updates };
-            fs.writeFileSync(this.defaultsPath, JSON.stringify(data, null, 2), 'utf-8');
+            fs.writeFileSync(defaultsPath, JSON.stringify(data, null, 2), 'utf-8');
 
-            console.log(`Updated ${envKey} defaults:`, updates);
+            console.log(`Updated ${issuer.toLowerCase()} ${envKey} defaults:`, updates);
         } catch (error) {
-            console.error('Failed to update defaults:', error);
+            console.error(`Failed to update ${issuer} defaults:`, error);
         }
     }
 
     /**
-     * Get all defaults for a specific environment
+     * Get all defaults for a specific environment and issuer
      * @param env - The environment (qa, sb, etc.)
+     * @param issuer - The issuer code (ausf or csc), defaults to 'ausf'
      */
-    static getDefaults(env: string): DefaultValues {
+    static getDefaults(env: string, issuer: string = 'ausf'): DefaultValues {
         try {
-            const data: DefaultsData = JSON.parse(fs.readFileSync(this.defaultsPath, 'utf-8'));
+            const defaultsPath = this.getDefaultsPath(issuer);
+            const data: DefaultsData = JSON.parse(fs.readFileSync(defaultsPath, 'utf-8'));
             const envKey = env.toLowerCase();
             return data[envKey] || data.qa;
         } catch (error) {
-            console.error('Failed to read defaults:', error);
+            console.error(`Failed to read ${issuer} defaults:`, error);
             throw error;
         }
     }

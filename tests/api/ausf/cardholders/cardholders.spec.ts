@@ -1,12 +1,12 @@
 import { test, expect } from '@playwright/test';
-import { ApiClient } from '../../../clients/apiClient';
-import { CardholderApi } from '../../../apis/cardholders';
-import { LoginTokenHelper, LoginTokenDetails } from '../../../utils/loginTokenHelper';
-import { CARD_ID, setCardId } from '../../../constants/cardholder.constants';
+import { ApiClient } from '../../../../clients/apiClient';
+import { CardholderApi } from '../../../../apis/cardholders';
+import { LoginTokenHelper, LoginTokenDetails } from '../../../../utils/loginTokenHelper';
+import { CARD_ID, setCardId } from '../../../../constants/ausf/cardholder.constants';
 import { buildCardholderPayload } from './payloadBuilder';
-import { TestDataGenerator } from '../../../utils/testDataGenerator';
-import { attachJsonRequest, attachJsonResponse, safeParseBody } from '../helpers/apiTestUtils';
-import { DefaultsManager } from '../../../utils/defaultsManager';
+import { TestDataGenerator } from '../../../../utils/testDataGenerator';
+import { attachJsonRequest, attachJsonResponse, safeParseBody } from '../../helpers/apiTestUtils';
+import { DefaultsManager } from '../../../../utils/defaultsManager';
 
 const ENV = process.env.ENV || 'qa';
 
@@ -56,7 +56,7 @@ test.describe('Cardholder API', () => {
     const createdId: string | undefined = body?.cardId ?? body?.cardholderId;
     if (createdId) {
       setCardId(createdId);
-      DefaultsManager.updateDefaults(ENV, { FALLBACK_CARD_ID: createdId });
+      DefaultsManager.updateDefaults(ENV, { FALLBACK_CARD_ID: createdId }, 'ausf');
       await testInfo.attach('cardholder-id', {
         contentType: 'text/plain',
         body: Buffer.from(createdId, 'utf-8'),
@@ -111,7 +111,7 @@ test.describe('Cardholder API', () => {
 
   test.describe('Duplicate validations', () => {
     test('should prevent duplicate mobile number', async ({ }, testInfo) => {
-      test.fail(true, 'Known issue: API currently allows duplicate mobile numbers.');
+      //test.fail(true, 'Known issue: API currently allows duplicate mobile numbers.');
       const duplicateMobile = TestDataGenerator.generateValidMobileNumber();
 
       const firstPayload = buildCardholderPayload(tokenDetails.orgId, { mobile: duplicateMobile });

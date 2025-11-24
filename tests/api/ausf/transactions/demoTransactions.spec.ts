@@ -1,12 +1,12 @@
 import { test, expect } from '@playwright/test';
-import { ApiClient } from '../../../clients/apiClient';
-import { LoginTokenHelper, LoginTokenDetails } from '../../../utils/loginTokenHelper';
-import { CardholderApi } from '../../../apis/cardholders';
-import { DemoTransactionApi } from '../../../apis/demoTransactions';
+import { ApiClient } from '../../../../clients/apiClient';
+import { LoginTokenHelper, LoginTokenDetails } from '../../../../utils/loginTokenHelper';
+import { CardholderApi } from '../../../../apis/cardholders';
+import { DemoTransactionApi } from '../../../../apis/demoTransactions';
 import { buildDemoTxnPayload, TXN_TYPES } from './payloadBuilder';
-import { CARD_ID } from '../../../constants/cardholder.constants';
-import { safeParseBody } from '../helpers/apiTestUtils';
-import { FALLBACK_CARD_ID } from '../../../constants/defaults';
+import { CARD_ID } from '../../../../constants/ausf/cardholder.constants';
+import { safeParseBody } from '../../helpers/apiTestUtils';
+import { FALLBACK_CARD_ID } from '../../../../constants/ausf/defaults';
 
 let apiClient: ApiClient;
 let tokenHelper: LoginTokenHelper;

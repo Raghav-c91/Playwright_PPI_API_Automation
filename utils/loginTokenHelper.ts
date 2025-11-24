@@ -44,10 +44,40 @@ export class LoginTokenHelper {
     const email = credentials?.email ?? process.env.ADMIN_EMAIL ?? 'pvanitha@mailinator.com';
     const password = credentials?.password ?? process.env.ADMIN_PASSWORD ?? 'Test@123';
 
-    const response = await this.client.post('/issuance/v1/admins/email', { email, password });
+    let response;
+    let retries = 0;
+    const maxRetries = 3;
 
-    if (response.status() !== 200) {
-      throw new Error(`Login token request failed with status ${response.status()}.`);
+    while (retries <= maxRetries) {
+      response = await this.client.post('/issuance/v1/admins/email', { email, password });
+
+      if (response.status() === 200) {
+        break;
+      }
+
+      // Retry on 403 (Forbidden) or 429 (Too Many Requests) or 5xx
+      if ([403, 429, 500, 502, 503, 504].includes(response.status()) && retries < maxRetries) {
+        const delay = (retries + 1) * 2000 + Math.random() * 1000; // Exponential backoff + jitter
+        console.log(`Login failed with ${response.status()}. Retrying in ${Math.round(delay)}ms... (Attempt ${retries + 1}/${maxRetries})`);
+        await new Promise(resolve => setTimeout(resolve, delay));
+        retries++;
+      } else {
+        break;
+      }
+    }
+
+    if (!response || response.status() !== 200) {
+      const body = await response?.text() || 'No response';
+      const status = response?.status() || 'Unknown';
+      console.error('--- Login Failed ---');
+      console.error(`URL: /issuance/v1/admins/email`);
+      console.error(`Email: ${email}`);
+      console.error(`Status: ${status}`);
+      console.error(`Response Body: ${body}`);
+      if (response) {
+        console.error(`Response Headers:`, JSON.stringify(response.headers(), null, 2));
+      }
+      throw new Error(`Login token request failed with status ${status}.`);
     }
 
     const headers = response.headers();

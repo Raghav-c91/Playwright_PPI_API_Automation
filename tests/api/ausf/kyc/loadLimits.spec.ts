@@ -117,10 +117,10 @@ test.describe('KYC Load Limits', () => {
 
         // Verify error message relates to limit (Optional, as backend might return generic error)
         const errorMsg = JSON.stringify(body2).toLowerCase();
-        if (errorMsg.includes('limit')) {
+        if (errorMsg.includes('Max holding amount exceeded.')) {
             console.log('Error message correctly mentions limit.');
         } else {
-            console.log('Warning: Error message does not mention "limit" (Generic error returned).');
+            console.log('Warning: Error message does not mention "Max holding amount exceeded." (Generic error returned).');
         }
     });
 

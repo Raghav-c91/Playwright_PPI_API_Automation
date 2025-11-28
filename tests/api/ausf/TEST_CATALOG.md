@@ -25,6 +25,7 @@ For a fresh environment or full regression, tests should ideally be run in this 
 | **`kyc/transactionLimits.spec.ts`** | **Daily Count Limits**. Verifies 25 daily txn limit for ECOM, POS, TAP, ATM. Includes ATM cooling period check and backdating. | 4 | ✅ | 4 |
 | **`kyc/perTransactionLimits.spec.ts`** | **Amount Limits**. Verifies per-transaction amount limits (e.g., 50k for POS). Tests over-limit (fail) and at-limit (success). | 4 | ✅ | 4 |
 | **`kyc/loadLimits.spec.ts`** | **Load Limits**. Verifies daily load amount (185k) and count (25) limits. Includes retry logic for stability. | 2 | ✅ | 2 |
+| **`kyc/monthlyAmountLimits.spec.ts`** | **Monthly Amount Limits**. Verifies monthly transaction amount limits (e.g., 5L for POS/ATM/ECOM, 1.5L for TAP). Uses loop-based strategy and backdating. | 5 | ✅ | 5 |
 
 ## Parallelization Guide
 

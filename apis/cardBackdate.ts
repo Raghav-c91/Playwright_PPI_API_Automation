@@ -44,6 +44,24 @@ export class CardBackdateApi {
     }
 
     /**
+     * Backdate a specific card transaction (to simulate historical transactions for monthly limit testing)
+     * @param cardId - The card ID
+     * @param txnId - The transaction ID to backdate
+     * @param payload - Contains backDateTime and narration
+     * @param token - Admin token for authorization
+     * @returns API response
+     */
+    async backdateCardTransaction(cardId: string, txnId: string, payload: BackdateCardPayload, token: string): Promise<APIResponse> {
+        const endpoint = `/issuance/v1/cardholder/card-txn-entries/${cardId}/${txnId}`;
+        return await this.client.put(endpoint, payload, {
+            headers: {
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json',
+            },
+        });
+    }
+
+    /**
      * Build payload for backdating a card or card load entries
      * @param hoursBack - Number of hours to backdate (default: 7 hours to bypass 6-hour cooldown)
      * @param narration - Optional narration (default: "ATM Test Backdate")

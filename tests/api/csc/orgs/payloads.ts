@@ -62,7 +62,7 @@ export function buildCardProgramPayload(orgId: string): Record<string, unknown> 
         cardImageUrl: '',
         fileType: '',
         approvedImageId: '',
-        requireCardholderConsent: false,
+        requireCardholderConsent: true,
         isDigitalOnly: false,
         enableNCMCWallet: CSC_ENABLE_NCMC_WALLET,
         rulesJson: {
@@ -74,7 +74,7 @@ export function buildCardProgramPayload(orgId: string): Record<string, unknown> 
         fourthEmbossLineAllowed: true,
         pinMailer: true,
         maxCardsPerCustomer: 1,
-        prefix: 'CSC',
+        prefix: 'BY',
         onlyNCMC: CSC_ONLY_NCMC,
         cardOrientation: 'HORIZONTAL',
         templateId: '',
@@ -143,10 +143,12 @@ export function buildCustomerPayload(
     initialAmount: string = '100'
 ): Record<string, unknown> {
     const uniqueSuffix = TestDataGenerator.generateRandomString(5);
+    // CSC API requires fullName to contain only alphabets and spaces, max 25 chars
+    const alphabeticSuffix = uniqueSuffix.replace(/[^A-Za-z]/g, '').toUpperCase().substring(0, 4);
     return {
         orgId,
         cardProgramId,
-        fullName: `Auto Customer ${uniqueSuffix}`,
+        fullName: `CSC User ${alphabeticSuffix || 'TEST'}`,  // Max ~13 chars
         gender: 'M',
         dateOfBirth: '1995-01-15',
         mobile: TestDataGenerator.generateValidMobileNumber(),
@@ -159,6 +161,47 @@ export function buildCustomerPayload(
         ],
     };
 }
+
+export function buildCardholderPayload(
+    orgId: string,
+    cardProgramId: string,
+    walletId: string,
+    fullName: string,
+    mobile: string,
+    email: string,
+    nameOnCard: string = 'Card Holder'
+): Record<string, unknown> {
+    return {
+        orgId,
+        cardProgramId,
+        fullName,
+        mobile,
+        email,
+        nameOnCard,
+        cardMode: 'PHYSICAL_NAMED_CARD',  // Changed from DIGITAL_ONLY_CARD to enable ATM/POS/CL
+        addresses: [
+            {
+                addressType: 'DELIVERY_ADDRESS',
+                address1: `${TestDataGenerator.generateRandomDigits(3)} ${TestDataGenerator.generateAlphaString(5)} Street`,
+                address2: `${TestDataGenerator.generateAlphaString(5)} Main Road`,
+                landmark: `Near ${TestDataGenerator.generateAlphaString(5)}`,
+                pincode: TestDataGenerator.generatePincode(),
+                city: `City${TestDataGenerator.generateAlphaString(4)}`,
+                state: `State${TestDataGenerator.generateAlphaString(4)}`,
+                country: 'IND',
+            },
+        ],
+        metaData: {
+            walletsInitBalance: [
+                {
+                    walletId,
+                    amount: 0,
+                },
+            ],
+        },
+    };
+}
+
 
 export function extractOrgId(body: unknown): string | null {
     if (!body || typeof body !== 'object') {
@@ -245,3 +288,18 @@ export function extractCustomerId(body: unknown): string | null {
         null
     );
 }
+
+export function extractCardId(body: unknown): string | null {
+    if (!body || typeof body !== 'object') {
+        return null;
+    }
+
+    const data = body as Record<string, any>;
+    return (
+        data.cardId ??
+        data.cardID ??
+        data?.data?.cardId ??
+        null
+    );
+}
+

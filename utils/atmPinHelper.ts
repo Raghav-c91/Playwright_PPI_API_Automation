@@ -3,8 +3,9 @@ import { chromium, Browser, Page } from '@playwright/test';
 export class AtmPinHelper {
     private baseUrl: string;
 
-    constructor(env: string = 'sb') {
-        this.baseUrl = env === 'qa'
+    constructor(env?: string) {
+        const environment = env || process.env.ENV || 'qa';
+        this.baseUrl = environment.toLowerCase() === 'qa'
             ? 'https://ppi-customer-portal.qual.card91.in/'
             : 'https://ppi-customer-portal.sb.card91.in/';
     }

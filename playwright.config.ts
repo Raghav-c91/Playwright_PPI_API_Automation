@@ -8,14 +8,14 @@ const baseURL = env === 'qa'
   ? 'https://ppi-api.qual.card91.in/'
   : env === 'sb'
     ? 'https://ppi-api.sb.card91.in/'
-    : process.env.BASE_URL || 'https://jsonplaceholder.typicode.com';
+    : process.env.BASE_URL || 'https://ppi-api.qual.card91.in/';
 
 export default defineConfig({
   testDir: './tests',
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
-  workers: 1,
+  workers: process.env.WORKERS ? parseInt(process.env.WORKERS) : 1,
   reporter: [
     ['html', { outputFolder: 'reports/html' }],
     ['json', { outputFile: 'reports/json/results.json' }],

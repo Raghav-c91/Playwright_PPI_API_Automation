@@ -1,5 +1,5 @@
-import { TestDataGenerator } from '../../../utils/testDataGenerator';
-import { AUSF_ISSUER_CODE, AUSF_ISSUER_PROGRAM_ID } from '../../../constants/issuer.constants';
+import { TestDataGenerator } from '../../../../utils/testDataGenerator';
+import { AUSF_ISSUER_CODE, AUSF_ISSUER_PROGRAM_ID } from '../../../../constants/issuer.constants';
 
 export function buildAusfOrgPayload(): Record<string, unknown> {
   const uniqueSuffix = TestDataGenerator.generateRandomString(6).toLowerCase();
@@ -20,7 +20,7 @@ export function buildAusfOrgPayload(): Record<string, unknown> {
     issuers: [
       {
         issuerCode: AUSF_ISSUER_CODE,
-        issuerAccountNumber: TestDataGenerator.generateRandomDigits(11),
+        issuerAccountNumber: '2111249633995641',
         issuerAccountIFSC: 'SBIN0070001',
         clientId: null,
         physicalGiftCardBusinessName: null,
@@ -44,6 +44,8 @@ export function buildAusfOrgPayload(): Record<string, unknown> {
     branchId: null,
     walletBased: false,
     visible: false,
+    brandTag: "",
+    vanNumber: TestDataGenerator.generateRandomDigits(11)
   };
 }
 
@@ -58,7 +60,7 @@ export function buildCardProgramPayload(orgId: string): Record<string, unknown> 
     isDigitalOnly: false,
     enableNCMCWallet: false,
     fourthEmbossLineAllowed: true,
-    pinMailer: true,
+    pinMailer: false,
     rulesJson: {
       version: '1',
       zeroFilterMatchBehaviour: 'allow',
@@ -113,6 +115,18 @@ export function buildCardProgramApprovalPayload(cardProgramId: string): Record<s
   };
 }
 
+export function buildOrgMoneyLoadPayload(orgId: string, amount: string = '1000000'): Record<string, unknown> {
+  const transferDate = new Date().toISOString().split('T')[0];
+  return {
+    issuerCode: AUSF_ISSUER_CODE,
+    orgId,
+    amount,
+    utrNumber: TestDataGenerator.generateRandomDigits(12),
+    transferDate,
+    txnMode: 'IMPS',
+  };
+}
+
 export function extractOrgId(body: unknown): string | null {
   if (!body || typeof body !== 'object') {
     return null;
@@ -155,5 +169,54 @@ export function extractWalletId(body: unknown): string | null {
     data?.data?.appId ??
     null
   );
+}
+
+export function buildEcollectCallbackPayload(vanNumber: string, amount: string = '10000'): Record<string, unknown> {
+  return {
+    businessVan: vanNumber,
+    txnType: 'IMPS',
+    txnAmount: parseFloat(amount),
+    txnRefNo: `ausfVan${TestDataGenerator.generateRandomString(8)}`,
+  };
+}
+
+export function extractVanNumber(body: unknown): string | null {
+  if (!body || typeof body !== 'object') {
+    return null;
+  }
+
+  const data = body as Record<string, any>;
+  return (
+    data.vanNumber ??
+    data.businessVan ??
+    data?.org?.vanNumber ??
+    data?.data?.vanNumber ??
+    null
+  );
+}
+
+export function extractOrgBalance(body: unknown, issuerCode: string = 'AUSF'): number | null {
+  if (!body || typeof body !== 'object') {
+    return null;
+  }
+
+  const data = body as Record<string, any>;
+  const org = data.org || data;
+
+  // Try to get balance from balanceList
+  const balanceList = org.balanceList as Array<Record<string, any>> | undefined;
+  if (Array.isArray(balanceList)) {
+    const issuerBalance = balanceList.find((item) => item.issuer === issuerCode);
+    if (issuerBalance && issuerBalance.balance) {
+      return parseFloat(issuerBalance.balance);
+    }
+  }
+
+  // Fallback to totalBalance
+  if (org.totalBalance) {
+    return parseFloat(org.totalBalance);
+  }
+
+  return null;
 }
 

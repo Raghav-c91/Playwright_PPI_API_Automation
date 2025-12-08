@@ -1,0 +1,287 @@
+//ENV={qa,sb} npx playwright test tests/api/ausf/kyc/yearlyCountLimits.spec.ts --workers=4
+// Yearly transaction COUNT limit tests: 999 transactions per type
+// Runtime: ~30 minutes per test (42 batches × 24 txns with load+backdate per batch)
+
+import { test, expect } from '@playwright/test';
+import { ApiClient } from '../../../../clients/apiClient';
+import { LoginTokenHelper } from '../../../../utils/loginTokenHelper';
+import { IssuerTokenHelper } from '../../../../utils/issuerTokenHelper';
+import { CardholderApi } from '../../../../apis/cardholders';
+import { CardFlagsApi } from '../../../../apis/cardFlags';
+import { CardLoadApi } from '../../../../apis/cardLoad';
+import { CardBackdateApi } from '../../../../apis/cardBackdate';
+import { DemoTransactionApi } from '../../../../apis/demoTransactions';
+import { AtmPinHelper } from '../../../../utils/atmPinHelper';
+import { buildDemoTxnPayload } from '../transactions/payloadBuilder';
+import { buildCardholderPayload, buildCardLoadPayload } from '../cardholders/payloadBuilder';
+import { safeParseBody } from '../../helpers/apiTestUtils';
+import { ORG_ID, CARD_PROGRAM_WALLET_ID } from '../../../../constants/ausf/org.constants';
+import { DEFAULT_WALLET_ID } from '../../../../constants/ausf/defaults';
+
+// Yearly transaction count limit: 999 transactions
+const YEARLY_TXN_COUNT_LIMIT = 999;
+const TXN_AMOUNT = 1; // ₹1 per transaction
+const BATCH_SIZE = 24; // Stay UNDER daily limit of 25 txns
+
+test.describe('AUSF FULL_KYC Yearly Transaction Count Limits', () => {
+    test.describe.configure({ mode: 'parallel', timeout: 1800000 }); // 30 minutes per test
+
+    let adminToken: string;
+    let issuerToken: string;
+
+    test.beforeAll(async ({ request }) => {
+        const loginHelper = new LoginTokenHelper(request);
+        const loginDetails = await loginHelper.fetchLoginToken(undefined, { useCache: true });
+        adminToken = loginDetails.token;
+
+        const issuerHelper = new IssuerTokenHelper(request);
+        const issuerDetails = await issuerHelper.fetchIssuerToken('AUSF', undefined, undefined, { useCache: true });
+        issuerToken = issuerDetails.token;
+    });
+
+    /**
+     * Helper: Create fresh FULL_KYC card (NO initial load - we'll load per batch)
+     */
+    async function createFreshCard(request: any, txnType: 'ECOM' | 'ATM' | 'POS' | 'TAP'): Promise<{ cardId: string, mobile: string, walletId: string }> {
+        const apiClient = new ApiClient(request);
+        const cardholderApi = new CardholderApi(apiClient);
+        const walletId = CARD_PROGRAM_WALLET_ID ?? DEFAULT_WALLET_ID;
+
+        const payload = buildCardholderPayload(ORG_ID ?? undefined);
+        const mobile = payload.mobile as string;
+
+        const response = await cardholderApi.createCardholder(payload, adminToken);
+        const body = await safeParseBody(response);
+
+        if (response.status() !== 200) {
+            console.error('Cardholder creation failed:', JSON.stringify(body, null, 2));
+            throw new Error(`Cardholder creation failed with status ${response.status()}`);
+        }
+
+        const cardId = (body as any).cardId ||
+            (body as any).cardholderId ||
+            (body as any).id ||
+            (body as any).card?.cardId ||
+            (body as any).card?.id ||
+            (body as any).data?.cardId;
+
+        if (!cardId) {
+            console.error('Response body:', JSON.stringify(body, null, 2));
+            throw new Error('Failed to extract card ID from response');
+        }
+
+        console.log(`✅ Created AUSF FULL_KYC card: ${cardId}`);
+        await new Promise(resolve => setTimeout(resolve, 5000));
+
+        // Enable all flags
+        const cardFlagsApi = new CardFlagsApi(apiClient);
+        const flagsPayload = CardFlagsApi.buildEnableAllFlagsPayload(cardId);
+        await cardFlagsApi.updateCardFlags(flagsPayload, adminToken);
+        console.log(`✅ Enabled all flags for ${txnType}`);
+        await new Promise(resolve => setTimeout(resolve, 3000));
+
+        // Set ATM PIN if needed
+        if (txnType !== 'ECOM') {
+            const atmPinHelper = new AtmPinHelper();
+            await atmPinHelper.setAtmPin(mobile, '111111', '111111', '1111');
+            console.log(`✅ ATM PIN set for ${txnType}`);
+            await new Promise(resolve => setTimeout(resolve, 2000));
+        }
+
+        return { cardId, mobile, walletId };
+    }
+
+    /**
+     * Helper: Perform transactions with per-batch loading and immediate backdating
+     * - Load money at start of each batch
+     * - Backdate load immediately
+     * - Perform transactions one by one with immediate backdating
+     */
+    async function performBatchedTransactions(
+        request: any,
+        cardId: string,
+        txnType: 'ECOM' | 'ATM' | 'POS' | 'TAP',
+        totalTxns: number,
+        batchSize: number,
+        walletId: string
+    ): Promise<number> {
+        const apiClient = new ApiClient(request);
+        const demoTxnApi = new DemoTransactionApi(apiClient);
+        const cardBackdateApi = new CardBackdateApi(apiClient);
+        const cardLoadApi = new CardLoadApi(apiClient);
+
+        let txnCount = 0;
+        let failedTxns = 0;
+        const totalBatches = Math.ceil(totalTxns / batchSize);
+
+        // Load once at start with enough for all transactions + buffer
+        const INITIAL_LOAD = (totalTxns + 100) * TXN_AMOUNT; // ₹1099 for 999+100 buffer
+        console.log(`\n=== Performing ${totalTxns} ${txnType} transactions in ${totalBatches} batches ===`);
+        console.log(`Strategy: Load ₹${INITIAL_LOAD} once → ${batchSize} txns/batch × ₹${TXN_AMOUNT} → backdate 35 days\n`);
+
+        // Initial load (once)
+        console.log(`Loading ₹${INITIAL_LOAD} upfront...`);
+        const loadPayload = buildCardLoadPayload(cardId, walletId, INITIAL_LOAD.toString());
+        const loadResponse = await cardLoadApi.loadCard(loadPayload, issuerToken);
+        if (loadResponse.status() !== 200) {
+            const loadBody = await safeParseBody(loadResponse);
+            throw new Error(`Initial load failed: ${loadResponse.status()} - ${JSON.stringify(loadBody)}`);
+        }
+        console.log(`✅ Loaded ₹${INITIAL_LOAD}`);
+
+        // Backdate load entries by 35 days to avoid daily load limits
+        const loadBackdatePayload = CardBackdateApi.buildBackdatePayload(35 * 24, 'Initial Load Backdate');
+        await cardBackdateApi.backdateCardLoadEntries(cardId, loadBackdatePayload, adminToken);
+        console.log(`✅ Load entries backdated by 35 days`);
+        await new Promise(resolve => setTimeout(resolve, 2000));
+
+        for (let batch = 1; batch <= totalBatches; batch++) {
+            const txnsInBatch = batch === totalBatches ? (totalTxns % batchSize) || batchSize : batchSize;
+
+            await test.step(`Batch ${batch}/${totalBatches}: ${txnsInBatch} ${txnType} txns`, async () => {
+                if (batch % 10 === 1 || batch === totalBatches) {
+                    console.log(`\n--- Batch ${batch}/${totalBatches} (${txnCount}/${totalTxns} completed) ---`);
+                }
+
+                for (let i = 0; i < txnsInBatch; i++) {
+                    const txnPayload = buildDemoTxnPayload(cardId, txnType, TXN_AMOUNT.toString());
+                    const txnResponse = await demoTxnApi.performTransaction(txnPayload, adminToken);
+                    const txnBody = await safeParseBody(txnResponse);
+
+                    if (txnBody?.rc === '00' && txnBody?.txnId) {
+                        txnCount++;
+
+                        // IMMEDIATELY backdate this transaction by 35 days
+                        const backdateHours = 35 * 24;
+                        const backdatePayload = CardBackdateApi.buildBackdatePayload(backdateHours, `Txn ${txnCount}`);
+                        await cardBackdateApi.backdateCardTransaction(cardId, txnBody.txnId, backdatePayload, adminToken);
+                    } else {
+                        failedTxns++;
+                        console.log(`⚠️ Txn ${txnCount + failedTxns} failed: RC='${txnBody?.rc || 'N/A'}'`);
+
+                        if (txnBody?.rc === '65' || txnBody?.rc === '61' || txnBody?.rc === '51') {
+                            throw new Error(`Transaction failed at txn ${txnCount + 1}: RC='${txnBody?.rc}'`);
+                        }
+                    }
+
+                    if ((i + 1) % 5 === 0) await new Promise(resolve => setTimeout(resolve, 100));
+                }
+
+                if (batch % 10 === 0 || batch === totalBatches) {
+                    console.log(`  ✅ Batch ${batch} complete: ${txnCount}/${totalTxns} total transactions`);
+                }
+
+                await new Promise(resolve => setTimeout(resolve, 300));
+            });
+        }
+
+        console.log(`\n✅ Completed ${txnCount} ${txnType} transactions (${failedTxns} failed)\n`);
+        return txnCount;
+    }
+
+    test('FULL_KYC: Yearly POS Count Limit (999 transactions)', async ({ request }) => {
+        const { cardId, walletId } = await createFreshCard(request, 'POS');
+
+        console.log('\n=== AUSF Yearly POS Count Limit Test (999 transactions) ===');
+        console.log('Strategy: 42 batches × 24 transactions with load+backdate per batch\n');
+
+        const txnCount = await performBatchedTransactions(request, cardId, 'POS', YEARLY_TXN_COUNT_LIMIT, BATCH_SIZE, walletId);
+        expect(txnCount).toBe(YEARLY_TXN_COUNT_LIMIT);
+
+        await test.step('Verify yearly count limit: 1000th transaction should fail', async () => {
+            console.log('\n=== Verifying Yearly POS Count Limit ===');
+            console.log(`Total POS transactions: ${txnCount}`);
+
+            const apiClient = new ApiClient(request);
+            const cardLoadApi = new CardLoadApi(apiClient);
+            const demoTxnApi = new DemoTransactionApi(apiClient);
+
+            // Load for final transaction
+            await cardLoadApi.loadCard(buildCardLoadPayload(cardId, walletId, TXN_AMOUNT.toString()), issuerToken);
+            await new Promise(resolve => setTimeout(resolve, 1000));
+
+            const limitTxnPayload = buildDemoTxnPayload(cardId, 'POS', TXN_AMOUNT.toString());
+            const limitTxnResponse = await demoTxnApi.performTransaction(limitTxnPayload, adminToken);
+            const limitTxnBody = await safeParseBody(limitTxnResponse);
+
+            console.log(`1000th Transaction: RC='${limitTxnBody?.rc || 'N/A'}'`);
+            expect(limitTxnBody?.rc).not.toBe('00');
+            console.log(`\n✅ Yearly POS Count Limit (999) enforced with RC='${limitTxnBody?.rc}'`);
+        });
+    });
+
+    test('FULL_KYC: Yearly ATM Count Limit (999 transactions)', async ({ request }) => {
+        const { cardId, walletId } = await createFreshCard(request, 'ATM');
+
+        console.log('\n=== AUSF Yearly ATM Count Limit Test (999 transactions) ===');
+
+        const txnCount = await performBatchedTransactions(request, cardId, 'ATM', YEARLY_TXN_COUNT_LIMIT, BATCH_SIZE, walletId);
+        expect(txnCount).toBe(YEARLY_TXN_COUNT_LIMIT);
+
+        await test.step('Verify yearly count limit: 1000th transaction should fail', async () => {
+            const apiClient = new ApiClient(request);
+            const cardLoadApi = new CardLoadApi(apiClient);
+            const demoTxnApi = new DemoTransactionApi(apiClient);
+
+            await cardLoadApi.loadCard(buildCardLoadPayload(cardId, walletId, TXN_AMOUNT.toString()), issuerToken);
+            await new Promise(resolve => setTimeout(resolve, 1000));
+
+            const limitTxnPayload = buildDemoTxnPayload(cardId, 'ATM', TXN_AMOUNT.toString());
+            const limitTxnResponse = await demoTxnApi.performTransaction(limitTxnPayload, adminToken);
+            const limitTxnBody = await safeParseBody(limitTxnResponse);
+
+            expect(limitTxnBody?.rc).not.toBe('00');
+            console.log(`\n✅ Yearly ATM Count Limit (999) enforced with RC='${limitTxnBody?.rc}'`);
+        });
+    });
+
+    test('FULL_KYC: Yearly ECOM Count Limit (999 transactions)', async ({ request }) => {
+        const { cardId, walletId } = await createFreshCard(request, 'ECOM');
+
+        console.log('\n=== AUSF Yearly ECOM Count Limit Test (999 transactions) ===');
+
+        const txnCount = await performBatchedTransactions(request, cardId, 'ECOM', YEARLY_TXN_COUNT_LIMIT, BATCH_SIZE, walletId);
+        expect(txnCount).toBe(YEARLY_TXN_COUNT_LIMIT);
+
+        await test.step('Verify yearly count limit: 1000th transaction should fail', async () => {
+            const apiClient = new ApiClient(request);
+            const cardLoadApi = new CardLoadApi(apiClient);
+            const demoTxnApi = new DemoTransactionApi(apiClient);
+
+            await cardLoadApi.loadCard(buildCardLoadPayload(cardId, walletId, TXN_AMOUNT.toString()), issuerToken);
+            await new Promise(resolve => setTimeout(resolve, 1000));
+
+            const limitTxnPayload = buildDemoTxnPayload(cardId, 'ECOM', TXN_AMOUNT.toString());
+            const limitTxnResponse = await demoTxnApi.performTransaction(limitTxnPayload, adminToken);
+            const limitTxnBody = await safeParseBody(limitTxnResponse);
+
+            expect(limitTxnBody?.rc).not.toBe('00');
+            console.log(`\n✅ Yearly ECOM Count Limit (999) enforced with RC='${limitTxnBody?.rc}'`);
+        });
+    });
+
+    test('FULL_KYC: Yearly TAP Count Limit (999 transactions)', async ({ request }) => {
+        const { cardId, walletId } = await createFreshCard(request, 'TAP');
+
+        console.log('\n=== AUSF Yearly TAP Count Limit Test (999 transactions) ===');
+
+        const txnCount = await performBatchedTransactions(request, cardId, 'TAP', YEARLY_TXN_COUNT_LIMIT, BATCH_SIZE, walletId);
+        expect(txnCount).toBe(YEARLY_TXN_COUNT_LIMIT);
+
+        await test.step('Verify yearly count limit: 1000th transaction should fail', async () => {
+            const apiClient = new ApiClient(request);
+            const cardLoadApi = new CardLoadApi(apiClient);
+            const demoTxnApi = new DemoTransactionApi(apiClient);
+
+            await cardLoadApi.loadCard(buildCardLoadPayload(cardId, walletId, TXN_AMOUNT.toString()), issuerToken);
+            await new Promise(resolve => setTimeout(resolve, 1000));
+
+            const limitTxnPayload = buildDemoTxnPayload(cardId, 'TAP', TXN_AMOUNT.toString());
+            const limitTxnResponse = await demoTxnApi.performTransaction(limitTxnPayload, adminToken);
+            const limitTxnBody = await safeParseBody(limitTxnResponse);
+
+            expect(limitTxnBody?.rc).not.toBe('00');
+            console.log(`\n✅ Yearly TAP Count Limit (999) enforced with RC='${limitTxnBody?.rc}'`);
+        });
+    });
+});

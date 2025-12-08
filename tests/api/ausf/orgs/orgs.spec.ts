@@ -10,6 +10,7 @@ import { OrgMoneyLoadApi } from '../../../../apis/orgMoneyLoad';
 import { CardLoadApi } from '../../../../apis/cardLoad';
 import { AusfEcollectApi } from '../../../../apis/ausfEcollect';
 import { LoginTokenHelper, LoginTokenDetails } from '../../../../utils/loginTokenHelper';
+import { IssuerTokenHelper } from '../../../../utils/issuerTokenHelper';
 import {
   ORG_ID,
   CARD_PROGRAM_ID,
@@ -54,6 +55,7 @@ let orgMoneyLoadApi: OrgMoneyLoadApi;
 let cardLoadApi: CardLoadApi;
 let ausfEcollectApi: AusfEcollectApi;
 let tokenDetails: LoginTokenDetails;
+let issuerToken: string;
 let orgApproved = false;
 let cardProgramCreated = false;
 let cardProgramWalletCreated = false;
@@ -64,6 +66,10 @@ test.describe('Org API', () => {
   test.beforeAll(async ({ request }) => {
     tokenHelper = new LoginTokenHelper(request);
     tokenDetails = await tokenHelper.fetchLoginToken(undefined, { useCache: true });
+
+    const issuerTokenHelper = new IssuerTokenHelper(request);
+    const issuerTokenDetails = await issuerTokenHelper.fetchIssuerToken('AUSF', undefined, undefined, { useCache: true });
+    issuerToken = issuerTokenDetails.token;
   });
 
   test.beforeEach(async ({ request }) => {
@@ -200,12 +206,12 @@ test.describe('Org API', () => {
     const payload = buildEcollectCallbackPayload(VAN_NUMBER, '10000');
     await attachJsonRequest(testInfo, {
       url: '/issuance/v1/ausf/ecollect/callback',
-      token: '', // No auth required for this endpoint
+      token: issuerToken, // Using issuer token for authentication
       payload,
       name: 'ecollect-callback-request-debug-log',
     });
 
-    const response = await ausfEcollectApi.triggerCallback(payload);
+    const response = await ausfEcollectApi.triggerCallback(payload, issuerToken);
     const body = await safeParseBody(response);
 
     await attachJsonResponse(testInfo, {

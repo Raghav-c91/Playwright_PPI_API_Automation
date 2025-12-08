@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # AUSF Test Suite Runner
-# Usage: ./run_suite.sh [env]
+# Usage: ./run_suite.sh [env] & ./tests/api/ausf/run_suite.sh sb sanity
 # Example: ./run_suite.sh sb
 
 ENV=${1:-sb} # Default to 'sb' if not provided

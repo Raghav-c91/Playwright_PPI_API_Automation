@@ -290,4 +290,150 @@ export class AtmPinHelper {
             }
         }
     }
+    /**
+     * Sets up MPIN for a cardholder via the customer portal UI (stops after login)
+     * Launches its own browser in HEADED mode for reliability
+     * @param mobile - Cardholder mobile number (10 digits, without country code)
+     * @param mpin - 6-digit MPIN for login
+     * @param otp - 6-digit OTP for verification
+     */
+    async setupMpinOnly(
+        mobile: string,
+        mpin: string = '111111',
+        otp: string = '111111'
+    ): Promise<void> {
+        if (!mobile) {
+            throw new Error('Mobile number is required for MPIN setup');
+        }
+
+        let browser: Browser | undefined;
+        let page: Page | undefined;
+
+        try {
+            console.log(`Setting up MPIN for cardholder: ${mobile}`);
+            console.log('Launching browser in HEADED mode for UI automation...');
+
+            // Launch browser in headed mode
+            browser = await chromium.launch({ headless: false });
+            const context = await browser.newContext();
+            page = await context.newPage();
+
+            // Navigate to customer portal
+            console.log(`Navigating to ${this.baseUrl}...`);
+            await page.goto(this.baseUrl, { waitUntil: 'networkidle', timeout: 30000 });
+
+            // Enter mobile number
+            const cleanMobile = (mobile.startsWith('91') && mobile.length === 12) ? mobile.substring(2) : mobile;
+            console.log(`Entering mobile: ${cleanMobile}`);
+
+            const phoneInput = page.getByRole('textbox', { name: 'Phone number' });
+            await phoneInput.waitFor({ state: 'visible', timeout: 10000 });
+            await phoneInput.click();
+            await phoneInput.type(cleanMobile);
+
+            // Check if we need to register
+            console.log('Checking if registration is needed...');
+            await page.waitForTimeout(2000);
+
+            const verifyOtpBtn = page.getByRole('button', { name: 'Verify OTP' });
+
+            if (await verifyOtpBtn.isVisible()) {
+                console.log('New user detected. Proceeding with registration...');
+
+                // 1. Enter OTP for Registration
+                console.log('Entering Registration OTP...');
+                const otpDigits = otp.split('');
+                const otpInputs = page.getByRole('spinbutton');
+
+                if (await otpInputs.count() > 0) {
+                    for (let i = 0; i < 6; i++) {
+                        await otpInputs.nth(i).fill(otpDigits[i]);
+                        await page.waitForTimeout(100);
+                    }
+                } else {
+                    const textInputs = page.locator('input[type="text"], input[type="tel"]');
+                    for (let i = 0; i < 6; i++) {
+                        await textInputs.nth(i).fill(otpDigits[i]);
+                        await page.waitForTimeout(100);
+                    }
+                }
+
+                await verifyOtpBtn.click();
+
+                // 2. Set MPIN
+                console.log('Setting new MPIN...');
+                await page.waitForTimeout(2000);
+
+                const mpinDigits = mpin.split('');
+                const allInputs = page.locator('input:not([type="hidden"])');
+
+                // Wait for inputs to be ready
+                await page.getByRole('button', { name: 'Submit' }).waitFor();
+
+                const inputCount = await allInputs.count();
+                if (inputCount >= 12) {
+                    // Fill New MPIN
+                    for (let i = 0; i < 6; i++) {
+                        await allInputs.nth(i).fill(mpinDigits[i]);
+                        await page.waitForTimeout(50);
+                    }
+                    // Fill Confirm MPIN
+                    for (let i = 0; i < 6; i++) {
+                        await allInputs.nth(i + 6).fill(mpinDigits[i]);
+                        await page.waitForTimeout(50);
+                    }
+                }
+
+                await page.getByRole('button', { name: 'Submit' }).click();
+
+                // 3. Login
+                console.log('Registration complete. Proceeding to Login...');
+                await page.waitForTimeout(3000);
+
+                const phoneInputLogin = page.getByRole('textbox', { name: 'Phone number' });
+                if (await phoneInputLogin.isVisible()) {
+                    await phoneInputLogin.click();
+                    await phoneInputLogin.fill(cleanMobile);
+                }
+            }
+
+            // Login Flow
+            console.log('Waiting for MPIN fields (Login)...');
+            await page.waitForTimeout(2000);
+
+            console.log('Entering MPIN for Login...');
+            const mpinDigits = mpin.split('');
+            let passwordInputs = await page.locator('input[type="password"]');
+
+            if (await passwordInputs.count() < 6) {
+                passwordInputs = page.locator('input:not([name="mobile"]):not([type="hidden"])');
+            }
+
+            for (let i = 0; i < 6; i++) {
+                if (await passwordInputs.nth(i).isVisible()) {
+                    await passwordInputs.nth(i).fill(mpinDigits[i]);
+                    await page.waitForTimeout(100);
+                }
+            }
+
+            console.log('Submitting login...');
+            await page.getByRole('button', { name: 'Submit' }).click();
+
+            // Wait for dashboard
+            console.log('Waiting for dashboard...');
+            await page.waitForLoadState('networkidle', { timeout: 30000 });
+            await page.waitForTimeout(5000);
+
+            console.log(`✅ MPIN setup and login successful for ${mobile}`);
+
+        } catch (error) {
+            console.error(`❌ Failed to set up MPIN for ${mobile}:`, error);
+            throw error;
+        } finally {
+            if (browser) {
+                console.log('Closing browser...');
+                await browser.close();
+            }
+        }
+    }
 }

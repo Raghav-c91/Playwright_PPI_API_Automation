@@ -62,6 +62,25 @@ export class CardBackdateApi {
     }
 
     /**
+     * Backdate a fund transfer/IMPS transaction
+     * @param cardId - The card ID
+     * @param txnId - The fund transfer reference ID (txnReferenceId from IMPS response)
+     * @param payload - Contains backDateTime and narration
+     * @param token - Admin token for authorization
+     * @returns API response
+     */
+    async backdateFundTransfer(cardId: string, txnId: string, payload: BackdateCardPayload, token: string): Promise<APIResponse> {
+        // Try the fund-transfer-entries endpoint for IMPS transactions
+        const endpoint = `/issuance/v1/cardholder/fund-transfer-entries/${cardId}/${txnId}`;
+        return await this.client.put(endpoint, payload, {
+            headers: {
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json',
+            },
+        });
+    }
+
+    /**
      * Build payload for backdating a card or card load entries
      * @param hoursBack - Number of hours to backdate (default: 7 hours to bypass 6-hour cooldown)
      * @param narration - Optional narration (default: "ATM Test Backdate")

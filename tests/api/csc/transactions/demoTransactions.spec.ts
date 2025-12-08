@@ -1,5 +1,5 @@
 // ENV={qa,sb} npx playwright test tests/api/csc/transactions/demoTransactions.spec.ts --workers=4
-//
+// npx playwright test tests/api/csc/transactions/demoTransactions.spec.ts --grep "Monthly Limit"
 // Test Structure:
 // - Setup (Serial): Creates 4 FULL KYC + 1 MIN KYC cards (shared by tests 1-5)
 // - Tests 1-5: Use pre-created cards (run in parallel after Setup completes)
@@ -18,6 +18,7 @@ import { CardsApi } from '../../../../apis/cards';
 import { CardLoadApi } from '../../../../apis/cardLoad';
 import { CardBackdateApi } from '../../../../apis/cardBackdate';
 import { LoginTokenHelper, LoginTokenDetails } from '../../../../utils/loginTokenHelper';
+import { CardholderAuthHelper } from '../../../../utils/cardholderAuthHelper';
 import { TestDataGenerator } from '../../../../utils/testDataGenerator';
 import { AtmPinHelper } from '../../../../utils/atmPinHelper';
 import { ORG_ID, CARD_PROGRAM_ID, CARD_PROGRAM_WALLET_ID } from '../../../../constants/csc/org.constants';
@@ -840,8 +841,17 @@ test.describe('CSC Demo Transactions', () => {
         console.log(`✅ Card created: ${cardId}, ATM PIN set`);
 
         // Load ₹10,000
-        const loadPayload = { cardId, wallets: [{ walletId, amount: '10000' }], narration: 'Initial Load', refId: TestDataGenerator.generateRandomString(10) };
-        await cardLoadApi.loadCard(loadPayload, tokenDetails.token);
+        const initialLoadPayload = { cardId, wallets: [{ walletId, amount: '10000' }], narration: 'Initial Load', refId: TestDataGenerator.generateRandomString(10).replace(/[^a-zA-Z0-9]/g, '') };
+        console.log('Initial Load Request:', JSON.stringify(initialLoadPayload, null, 2));
+
+        const initialLoadResponse = await apiClient.post('/issuance/v1/card/load', initialLoadPayload, {
+            timeout: 60000,
+            headers: { Authorization: `Bearer ${tokenDetails.token}`, 'Content-Type': 'application/json' }
+        });
+        const initialLoadBody = await safeParseBody(initialLoadResponse);
+
+        console.log(`Initial Load Response Status: ${initialLoadResponse.status()}`);
+        console.log('Initial Load Response Body:', JSON.stringify(initialLoadBody, null, 2));
         await new Promise(resolve => setTimeout(resolve, 2000));
 
         // Day 1: Perform 5 × ₹2k ATM transactions (₹10k total - hits daily limit)
@@ -855,7 +865,17 @@ test.describe('CSC Demo Transactions', () => {
                 narration: 'Day 1 Load',
                 refId: TestDataGenerator.generateRandomString(10).replace(/[^a-zA-Z0-9]/g, '')
             };
-            const loadResponse = await cardLoadApi.loadCard(loadPayload, tokenDetails.token);
+
+            console.log('Day 1 Load Request:', JSON.stringify(loadPayload, null, 2));
+            const loadResponse = await apiClient.post('/issuance/v1/card/load', loadPayload, {
+                timeout: 60000,
+                headers: { Authorization: `Bearer ${tokenDetails.token}`, 'Content-Type': 'application/json' }
+            });
+            const loadBody = await safeParseBody(loadResponse);
+
+            console.log(`Day 1 Load Response Status: ${loadResponse.status()}`);
+            console.log('Day 1 Load Response Body:', JSON.stringify(loadBody, null, 2));
+
             expect([200, 201]).toContain(loadResponse.status());
             await new Promise(resolve => setTimeout(resolve, 2000));
 
@@ -880,16 +900,11 @@ test.describe('CSC Demo Transactions', () => {
             }
             console.log(`✅ Day 1 Complete: ₹10,000 spent (${txnIds.length} transactions)`);
 
-            // Backdate all Day 1 transactions by 1 day to clear daily limit for Day 2
+            // Backdate all Day 1 transactions by 1 day to bypass daily limit while staying in current month
             console.log('\n--- Backdating Day 1 Transactions ---');
             for (const txnId of txnIds) {
-                const backdatePayload = {
-                    backDateTime: new Date(Date.now() - (24 * 60 * 60 * 1000)).toISOString(),
-                    narration: 'Day 1 Backdate'
-                };
-                await apiClient.put(`/issuance/v1/cardholder/card-txn-entries/${cardId}/${txnId}`, backdatePayload, {
-                    headers: { Authorization: `Bearer ${tokenDetails.token}`, 'Content-Type': 'application/json' }
-                });
+                const backdatePayload = CardBackdateApi.buildBackdatePayload(24 * 1, 'Day 1 ATM Txn - 1 day back');
+                await cardBackdateApi.backdateCardTransaction(cardId, txnId, backdatePayload, tokenDetails.token);
             }
             console.log(`✅ Backdated ${txnIds.length} Day 1 transactions by 1 day`);
             await new Promise(resolve => setTimeout(resolve, 3000)); // Wait for backend processing
@@ -909,7 +924,10 @@ test.describe('CSC Demo Transactions', () => {
                 narration: 'Day 2 Load',
                 refId: TestDataGenerator.generateRandomString(10)
             };
-            await cardLoadApi.loadCard(loadPayload2, tokenDetails.token);
+            await apiClient.post('/issuance/v1/card/load', loadPayload2, {
+                timeout: 60000,
+                headers: { Authorization: `Bearer ${tokenDetails.token}`, 'Content-Type': 'application/json' }
+            });
             await new Promise(resolve => setTimeout(resolve, 2000));
 
             // Try ATM transaction (should fail - monthly limit ₹10k already hit)
@@ -924,13 +942,14 @@ test.describe('CSC Demo Transactions', () => {
             console.log(`\nTransaction Result:`);
             console.log(`  HTTP Status: ${txnResponse.status()}`);
             console.log(`  Response Code: ${txnBody?.rc || 'N/A'}`);
+            console.log(`  Response:`, JSON.stringify(txnBody, null, 2));
             console.log(`  Balance before: ₹${preFailBalance.toLocaleString()}`);
             console.log(`  Balance after:  ₹${finalBalance.toLocaleString()}`);
             console.log(`  Balance changed: ${finalBalance !== preFailBalance ? '❌ YES (unexpected!)' : '✅ NO (expected)'}`);
 
+            // Should fail with RC 61 (Monthly Limit Exceeded)
+            expect(txnBody?.rc).toBe('61');
             expect(finalBalance).toBe(preFailBalance); // Balance should not change
-            expect(txnBody?.rc).not.toBe('00'); // Should fail
-            expect(txnBody?.rc).not.toBe('51'); // Should NOT be insufficient funds (we loaded ₹2k)
             console.log('\n✅ Monthly ATM limit (₹10,000) enforced successfully');
         });
 
@@ -994,7 +1013,10 @@ test.describe('CSC Demo Transactions', () => {
                     narration: `Day ${day} Load`,
                     refId: TestDataGenerator.generateRandomString(10).replace(/[^a-zA-Z0-9]/g, '')
                 };
-                const loadResponse = await cardLoadApi.loadCard(loadPayload, tokenDetails.token);
+                const loadResponse = await apiClient.post('/issuance/v1/card/load', loadPayload, {
+                    timeout: 60000,
+                    headers: { Authorization: `Bearer ${tokenDetails.token}`, 'Content-Type': 'application/json' }
+                });
                 expect([200, 201]).toContain(loadResponse.status());
                 await new Promise(resolve => setTimeout(resolve, 1000));
 
@@ -1003,18 +1025,16 @@ test.describe('CSC Demo Transactions', () => {
                 const txnResponse = await demoTxnApi.performTransaction(txnPayload, tokenDetails.token);
                 const txnBody = await safeParseBody(txnResponse);
 
-                console.log(`Day ${day} POS ₹50k: Status ${txnResponse.status()}`);
+                console.log(`Day ${day} POS ₹50k: Status ${txnResponse.status()}, RC: ${txnBody?.rc || 'N/A'}`);
                 expect([200, 201, 202]).toContain(txnResponse.status());
                 expect(txnBody?.rc).toBe('00'); // Ensure success
 
                 totalSpent += 50000;
 
-                // Backdate transaction by 30 * day hours to distribute across month
+                // Backdate transaction by 1 day to bypass daily limit while staying in current month
                 if (txnBody?.txnId) {
-                    const backdatePayload = { backDateTime: new Date(Date.now() - (30 * day * 24 * 60 * 60 * 1000)).toISOString(), narration: `Day ${day} Backdate` };
-                    await apiClient.put(`/issuance/v1/cardholder/card-txn-entries/${cardId}/${txnBody.txnId}`, backdatePayload, {
-                        headers: { Authorization: `Bearer ${tokenDetails.token}`, 'Content-Type': 'application/json' }
-                    });
+                    const backdatePayload = CardBackdateApi.buildBackdatePayload(24 * 1, `Day ${day} POS Txn - 1 day back`);
+                    await cardBackdateApi.backdateCardTransaction(cardId, txnBody.txnId, backdatePayload, tokenDetails.token);
                 }
                 await new Promise(resolve => setTimeout(resolve, 2000));
             });
@@ -1029,7 +1049,10 @@ test.describe('CSC Demo Transactions', () => {
 
             // Load ₹50k
             const loadPayload = { cardId, wallets: [{ walletId, amount: '50000' }], narration: 'Limit Test Load', refId: TestDataGenerator.generateRandomString(10) };
-            const loadResponse = await cardLoadApi.loadCard(loadPayload, tokenDetails.token);
+            const loadResponse = await apiClient.post('/issuance/v1/card/load', loadPayload, {
+                timeout: 60000,
+                headers: { Authorization: `Bearer ${tokenDetails.token}`, 'Content-Type': 'application/json' }
+            });
             expect([200, 201]).toContain(loadResponse.status());
             await new Promise(resolve => setTimeout(resolve, 2000));
 
@@ -1045,13 +1068,14 @@ test.describe('CSC Demo Transactions', () => {
             console.log(`\nTransaction Result:`);
             console.log(`  HTTP Status: ${txnResponse.status()}`);
             console.log(`  Response Code: ${txnBody?.rc || 'N/A'}`);
+            console.log(`  Response:`, JSON.stringify(txnBody, null, 2));
             console.log(`  Balance before: ₹${preFailBalance.toLocaleString()}`);
             console.log(`  Balance after:  ₹${finalBalance.toLocaleString()}`);
             console.log(`  Balance changed: ${finalBalance !== preFailBalance ? '❌ YES (unexpected!)' : '✅ NO (expected)'}`);
 
-            expect(finalBalance).toBe(preFailBalance);
-            expect(txnBody?.rc).not.toBe('00'); // Should fail
-            expect(txnBody?.rc).not.toBe('51'); // Should NOT be insufficient funds
+            // Should fail with RC 61 (Monthly Limit Exceeded)
+            expect(txnBody?.rc).toBe('61');
+            expect(finalBalance).toBe(preFailBalance); // Balance should not change
             console.log('\n✅ Monthly POS limit (₹5,00,000) enforced successfully');
         });
 
@@ -1094,14 +1118,40 @@ test.describe('CSC Demo Transactions', () => {
         const cardBody = await safeParseBody(cardResponse);
         const cardId = extractCardId(cardBody);
 
-        // Enable all flags
+        // Wait for card propagation
+        await new Promise(resolve => setTimeout(resolve, 3000));
+
+        // Authenticate cardholder to get token for card flags (CSC requires cardholder auth, not admin)
+        const cardholderAuthHelper = new CardholderAuthHelper(request);
+        const mobileWithCountryCode = mobile.length === 10 ? `91${mobile}` : mobile;
+        const cardholderAuth = await cardholderAuthHelper.authenticateCardholder(
+            mobileWithCountryCode,
+            '111111',  // MPIN
+            '111111',  // OTP
+            { useCache: false }
+        );
+        console.log(`✅ Cardholder authenticated for card flags`);
+
+        // Enable all flags using cardholder token (including CL for TAP/contactless)
         const flagsPayload = CardFlagsApi.buildEnableAllFlagsPayload(cardId);
-        await cardFlagsApi.updateCardFlags(flagsPayload, tokenDetails.token);
+        const flagsResponse = await cardFlagsApi.updateCardFlags(flagsPayload, cardholderAuth.token);
+        console.log(`Card flags update status: ${flagsResponse.status()}`);
+        expect([200, 201, 202]).toContain(flagsResponse.status());
+
+        // Wait for flag propagation
         await new Promise(resolve => setTimeout(resolve, 5000));
+
+        // Verify CL flag is enabled
+        const cardDetailsResponse = await cardsApi.fetchCardDetails(cardId, tokenDetails.token);
+        const cardDetailsBody = await safeParseBody(cardDetailsResponse);
+        console.log(`Card flags after update:`, cardDetailsBody?.cardFlags);
+        console.log(`CL_ENABLED: ${cardDetailsBody?.cardFlags?.CL_ENABLED}`);
 
         // Set ATM PIN (required for TAP/CL)
         await atmPinHelper.setAtmPin(mobile);
-        console.log(`✅ Card created: ${cardId}, PIN set`);
+        console.log(`✅ Card created: ${cardId}, PIN set, CL flag enabled`);
+
+
 
         // Simulate 15 days of ₹10k TAP transactions (15 × ₹10k = ₹1.5L monthly limit)
         // Each day: 2 × ₹5k TAP = ₹10k (daily limit)
@@ -1116,7 +1166,10 @@ test.describe('CSC Demo Transactions', () => {
                     narration: `Day ${day} Load`,
                     refId: TestDataGenerator.generateRandomString(10).replace(/[^a-zA-Z0-9]/g, '')
                 };
-                const loadResponse = await cardLoadApi.loadCard(loadPayload, tokenDetails.token);
+                const loadResponse = await apiClient.post('/issuance/v1/card/load', loadPayload, {
+                    timeout: 60000,
+                    headers: { Authorization: `Bearer ${tokenDetails.token}`, 'Content-Type': 'application/json' }
+                });
                 expect([200, 201]).toContain(loadResponse.status());
                 await new Promise(resolve => setTimeout(resolve, 1000));
 
@@ -1126,17 +1179,16 @@ test.describe('CSC Demo Transactions', () => {
                     const txnResponse = await demoTxnApi.performTransaction(txnPayload, tokenDetails.token);
                     const txnBody = await safeParseBody(txnResponse);
 
+                    console.log(`Day ${day} TAP ₹5k (${i}/2): Status ${txnResponse.status()}, RC: ${txnBody?.rc || 'N/A'}`);
                     expect([200, 201, 202]).toContain(txnResponse.status());
+                    expect(txnBody?.rc).toBe('00'); // Ensure transaction success
 
-                    // Backdate transaction
+                    // Backdate transaction by 1 day to bypass daily limit while staying in current month
                     if (txnBody?.txnId) {
-                        const backdatePayload = { backDateTime: new Date(Date.now() - (30 * day * 24 * 60 * 60 * 1000)).toISOString(), narration: `Day ${day} Backdate` };
-                        await apiClient.put(`/issuance/v1/cardholder/card-txn-entries/${cardId}/${txnBody.txnId}`, backdatePayload, {
-                            headers: { Authorization: `Bearer ${tokenDetails.token}`, 'Content-Type': 'application/json' }
-                        });
+                        const backdatePayload = CardBackdateApi.buildBackdatePayload(24 * 1, `Day ${day} TAP Txn ${i} - 1 day back`);
+                        await cardBackdateApi.backdateCardTransaction(cardId, txnBody.txnId, backdatePayload, tokenDetails.token);
                     }
                     await new Promise(resolve => setTimeout(resolve, 1000));
-                    expect(txnBody?.rc).toBe('00'); // Ensure success
                 }
 
                 totalSpent += 10000;
@@ -1152,8 +1204,11 @@ test.describe('CSC Demo Transactions', () => {
             console.log(`Attempting 16th TAP transaction (₹5,000)...\n`);
 
             // Load ₹5k
-            const loadPayload = { cardId, wallets: [{ walletId, amount: '5000' }], narration: 'Limit Test Load', refId: TestDataGenerator.generateRandomString(10) };
-            const loadResponse = await cardLoadApi.loadCard(loadPayload, tokenDetails.token);
+            const loadPayload = { cardId, wallets: [{ walletId, amount: '5000' }], narration: 'Limit Test Load', refId: TestDataGenerator.generateRandomString(10).replace(/[^a-zA-Z0-9]/g, '') };
+            const loadResponse = await apiClient.post('/issuance/v1/card/load', loadPayload, {
+                timeout: 60000,
+                headers: { Authorization: `Bearer ${tokenDetails.token}`, 'Content-Type': 'application/json' }
+            });
             expect([200, 201]).toContain(loadResponse.status());
             await new Promise(resolve => setTimeout(resolve, 2000));
 
@@ -1169,13 +1224,14 @@ test.describe('CSC Demo Transactions', () => {
             console.log(`\nTransaction Result:`);
             console.log(`  HTTP Status: ${txnResponse.status()}`);
             console.log(`  Response Code: ${txnBody?.rc || 'N/A'}`);
+            console.log(`  Response:`, JSON.stringify(txnBody, null, 2));
             console.log(`  Balance before: ₹${preFailBalance.toLocaleString()}`);
             console.log(`  Balance after:  ₹${finalBalance.toLocaleString()}`);
             console.log(`  Balance changed: ${finalBalance !== preFailBalance ? '❌ YES (unexpected!)' : '✅ NO (expected)'}`);
 
-            expect(finalBalance).toBe(preFailBalance);
-            expect(txnBody?.rc).not.toBe('00'); // Should fail
-            expect(txnBody?.rc).not.toBe('51'); // Should NOT be insufficient funds
+            // Should fail with RC 61 (Monthly Limit Exceeded)
+            expect(txnBody?.rc).toBe('61');
+            expect(finalBalance).toBe(preFailBalance); // Balance should not change
             console.log('\n✅ Monthly TAP limit (₹1,50,000) enforced successfully');
         });
 

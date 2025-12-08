@@ -11,6 +11,7 @@ import { CustomerApi } from '../../../../apis/customers';
 import { CustomerKycApi } from '../../../../apis/customerKyc';
 import { CardholderApi } from '../../../../apis/cardholders';
 import { LoginTokenHelper, LoginTokenDetails } from '../../../../utils/loginTokenHelper';
+import { CardholderAuthHelper } from '../../../../utils/cardholderAuthHelper';
 import { MIN_KYC_CARD_ID, FULL_KYC_CARD_ID } from '../../../../constants/csc/cardholder.constants';
 import { ORG_ID, CARD_PROGRAM_ID, CARD_PROGRAM_WALLET_ID } from '../../../../constants/csc/org.constants';
 import {
@@ -95,9 +96,20 @@ test.describe('CSC KYC Load Limits', () => {
         console.log(`✅ Created fresh ${kycType} card: ${cardId}`);
 
         // Wait for card creation to propagate
-        await new Promise(resolve => setTimeout(resolve, 10000));
+        await new Promise(resolve => setTimeout(resolve, 5000));
 
-        // Enable card flags with retry
+        // Authenticate cardholder to get token for card flags (CSC requires cardholder auth, not admin)
+        const cardholderAuthHelper = new CardholderAuthHelper(request);
+        const mobileWithCountryCode = mobile.length === 10 ? `91${mobile}` : mobile;
+        const cardholderAuth = await cardholderAuthHelper.authenticateCardholder(
+            mobileWithCountryCode,
+            '111111',  // MPIN
+            '111111',  // OTP
+            { useCache: false }
+        );
+        console.log(`✅ Cardholder authenticated for card flags`);
+
+        // Enable card flags using cardholder token
         const cardFlagsApi = new CardFlagsApi(tempClient);
         let flagsPayload: any;
 
@@ -116,26 +128,18 @@ test.describe('CSC KYC Load Limits', () => {
 
         console.log(`Setting flags for ${kycType}. Payload:`, JSON.stringify(flagsPayload, null, 2));
 
-        let flagsEnabled = false;
-        const maxRetries = 10;
-        for (let i = 0; i < maxRetries; i++) {
-            const flagsResponse = await cardFlagsApi.updateCardFlags(flagsPayload, tokenDetails.token);
-            if (flagsResponse.status() === 200) {
-                console.log(`✅ Enabled flags for ${kycType}`);
-                flagsEnabled = true;
-                break;
-            }
+        // Update flags using cardholder token (admin token will get 403 for CSC)
+        const flagsResponse = await cardFlagsApi.updateCardFlags(flagsPayload, cardholderAuth.token);
 
+        if (flagsResponse.status() !== 200) {
             const flagsBody = await safeParseBody(flagsResponse);
-            console.log(`⚠️ Failed to enable card flags (Attempt ${i + 1}/${maxRetries}): ${flagsResponse.status()}`);
+            console.log(`⚠️ Failed to enable card flags: ${flagsResponse.status()}`);
             console.log(`   Response: ${JSON.stringify(flagsBody)}`);
-
-            await new Promise(resolve => setTimeout(resolve, 3000));
+            throw new Error(`Failed to enable card flags with status ${flagsResponse.status()}`);
         }
 
-        if (!flagsEnabled) {
-            throw new Error(`Failed to enable card flags after ${maxRetries} attempts`);
-        }
+        console.log(`✅ Enabled flags for ${kycType}`);
+        await new Promise(resolve => setTimeout(resolve, 3000)); // Wait for propagation
 
         return cardId;
     }
@@ -376,253 +380,10 @@ test.describe('CSC KYC Load Limits', () => {
         });
     });
 
-    test('FULL KYC: Monthly load limit (₹50,00,000)', async ({ request }, testInfo) => {
-        test.setTimeout(600000); // 10 minutes
+    // NOTE: FULL KYC monthly limit tests have been moved to monthlyLimits.spec.ts
+    // for better parallel execution with --workers=5
 
-        const defaults = require('../../../../constants/csc/defaults.json')[ENV] || {};
-        const walletId = CARD_PROGRAM_WALLET_ID || defaults.DEFAULT_WALLET_ID;
-
-        if (!walletId) throw new Error('CARD_PROGRAM_WALLET_ID not set and not found in defaults.');
-
-        const apiClient = new ApiClient(request);
-        const cardsApi = new CardsApi(apiClient);
-        const demoTxnApi = new DemoTransactionApi(apiClient);
-        const cardBackdateApi = new CardBackdateApi(apiClient);
-
-        // Create fresh card for this test
-        const fullKycCardId = await createFreshCard(request, 'CSC_FULL_KYC');
-
-        console.log('\n=== FULL KYC Monthly Load Limit Test (₹50,00,000) ===');
-        console.log('Strategy: Load ₹10L per day for 5 days, then verify monthly limit');
-
-        let totalMonthlyLoad = 0;
-
-        // Simulate 5 days of loading (5 × ₹10L = ₹50L monthly limit)
-        for (let day = 1; day <= 5; day++) {
-            await test.step(`Day ${day}: Load ₹10,00,000 (daily limit)`, async () => {
-                console.log(`\n--- Day ${day} ---`);
-                let dailyLoadAmount = 0;
-
-                // Load and empty wallet 5 times per day (5 × ₹2L = ₹10L daily)
-                for (let cycle = 1; cycle <= 5; cycle++) {
-                    console.log(`\nCycle ${cycle}/5:`);
-
-                    // Load ₹2,00,000
-                    const loadPayload = {
-                        cardId: fullKycCardId,
-                        wallets: [{ walletId, amount: '200000' }],
-                        narration: `Day ${day} Cycle ${cycle} Load`,
-                        refId: TestDataGenerator.generateRandomString(10).replace(/[^a-zA-Z0-9]/g, '')
-                    };
-
-                    const loadResponse = await apiClient.post('/issuance/v1/card/load', loadPayload, {
-                        timeout: 60000,
-                        headers: {
-                            Authorization: `Bearer ${tokenDetails.token}`,
-                            'Content-Type': 'application/json',
-                        },
-                    });
-                    const loadBody = await safeParseBody(loadResponse);
-
-                    console.log(`  Load ₹2,00,000: Status ${loadResponse.status()}`);
-                    if (loadBody?.successfulWallets !== 1) {
-                        console.log(`  Load Failed Body:`, JSON.stringify(loadBody, null, 2));
-                    }
-                    expect([200, 201, 202]).toContain(loadResponse.status());
-                    expect(loadBody?.successfulWallets).toBe(1);
-
-                    dailyLoadAmount += 200000;
-                    await new Promise(resolve => setTimeout(resolve, 2000));
-
-                    // Empty wallet with 4 × ₹50,000 ECOM transactions
-                    const txnIds: string[] = [];
-                    for (let i = 1; i <= 4; i++) {
-                        const txnPayload = buildDemoTxnPayload(fullKycCardId, 'ECOM', '50000');
-                        const txnResponse = await demoTxnApi.performTransaction(txnPayload, tokenDetails.token);
-                        const txnBody = await safeParseBody(txnResponse);
-
-                        console.log(`  ECOM ₹50,000 (${i}/4): Status ${txnResponse.status()}`);
-                        expect([200, 201, 202]).toContain(txnResponse.status());
-
-                        // Verify transaction was actually successful
-                        if (txnBody?.rc !== '00' && !txnBody?.txnId) {
-                            console.log(`  ⚠️ Transaction might have failed despite 200 OK. Body:`, JSON.stringify(txnBody));
-                        }
-                        expect(txnBody?.rc === '00' || !!txnBody?.txnId).toBeTruthy();
-
-                        // Extract txn_id for backdating
-                        if (txnBody?.txnId) {
-                            txnIds.push(txnBody.txnId);
-                        }
-
-                        await new Promise(resolve => setTimeout(resolve, 1000));
-                    }
-
-                    // Verify wallet is empty
-                    const balance = await getCardBalance(request, fullKycCardId);
-                    console.log(`  Wallet balance after cycle ${cycle}: ₹${balance.toLocaleString()}`);
-
-                    if (balance > 0) {
-                        throw new Error(`Wallet not empty after transactions! Balance: ${balance}. Transactions failed to deduct amount.`);
-                    }
-
-                    // If this is Day 5, Cycle 5, we've now spent ₹10L total in ECOM this month
-                    // Verify Monthly ECOM Limit (₹10L) by attempting one more transaction
-                    if (day === 5 && cycle === 5) {
-                        console.log(`\n  === Verifying Monthly ECOM Limit (₹10,00,000) ===`);
-                        console.log(`  Total ECOM spent so far: ₹10,00,000`);
-                        console.log(`  Attempting 21st ECOM transaction (should fail)...`);
-
-                        // Need to load ₹50k first to have balance for the transaction
-                        const preloadPayload = {
-                            cardId: fullKycCardId,
-                            wallets: [{ walletId, amount: '50000' }],
-                            narration: 'ECOM Limit Test Preload',
-                            refId: TestDataGenerator.generateRandomString(10).replace(/[^a-zA-Z0-9]/g, '')
-                        };
-                        await apiClient.post('/issuance/v1/card/load', preloadPayload, {
-                            timeout: 60000,
-                            headers: {
-                                Authorization: `Bearer ${tokenDetails.token}`,
-                                'Content-Type': 'application/json',
-                            },
-                        });
-
-                        await new Promise(resolve => setTimeout(resolve, 2000));
-
-                        const limitTxnPayload = buildDemoTxnPayload(fullKycCardId, 'ECOM', '50000');
-                        const limitTxnResponse = await demoTxnApi.performTransaction(limitTxnPayload, tokenDetails.token);
-                        const limitTxnBody = await safeParseBody(limitTxnResponse);
-
-                        console.log(`  Limit Test Transaction Status: ${limitTxnResponse.status()}`);
-                        console.log(`  Response:`, JSON.stringify(limitTxnBody, null, 2));
-
-                        // Should fail - monthly ECOM limit exceeded
-                        const txnFailed = limitTxnResponse.status() >= 400 ||
-                            limitTxnBody?.rc !== '00' ||
-                            !limitTxnBody?.txnId;
-                        expect(txnFailed).toBeTruthy();
-                        console.log(`  ✅ Monthly ECOM Limit enforced successfully`);
-
-                        // Empty the pre-loaded ₹50k (use a different transaction type or wait for it to expire)
-                        // For now, we'll just proceed - it won't affect the load limit test
-                    }
-
-                    // Backdate all transactions in this cycle
-                    // We backdate transactions by 35 days to move them to the previous month.
-                    // This is necessary because the Monthly ECOM Transaction Limit is ₹10,00,000.
-                    // To test the Monthly Load Limit of ₹50,00,000, we need to bypass the transaction limit
-                    // by shifting the "spend" history to the previous month, while keeping "loads" in the current month.
-                    for (const txnId of txnIds) {
-                        const backdatePayload = CardBackdateApi.buildBackdatePayload(24 * 35, `Day ${day} Txn Backdate (Prev Month)`);
-                        const backdateResponse = await cardBackdateApi.backdateCardTransaction(fullKycCardId, txnId, backdatePayload, tokenDetails.token);
-                        expect(backdateResponse.status()).toBe(200);
-                    }
-
-                    // Wait for backdating to propagate
-                    await new Promise(resolve => setTimeout(resolve, 3000));
-                }
-
-                totalMonthlyLoad += dailyLoadAmount;
-                console.log(`Day ${day} total loaded: ₹${dailyLoadAmount.toLocaleString()}`);
-                console.log(`Monthly cumulative: ₹${totalMonthlyLoad.toLocaleString()}`);
-
-                // Try 6th load (should fail - daily limit ₹10L exceeded)
-                console.log(`\nTrying 6th load on Day ${day} (should fail)...`);
-                const extraLoadPayload = {
-                    cardId: fullKycCardId,
-                    wallets: [{ walletId, amount: '200000' }],
-                    narration: `Day ${day} Extra Load (Should Fail)`,
-                    refId: TestDataGenerator.generateRandomString(10).replace(/[^a-zA-Z0-9]/g, '')
-                };
-
-                const extraLoadResponse = await apiClient.post('/issuance/v1/card/load', extraLoadPayload, {
-                    timeout: 60000,
-                    headers: {
-                        Authorization: `Bearer ${tokenDetails.token}`,
-                        'Content-Type': 'application/json',
-                    },
-                });
-                const extraLoadBody = await safeParseBody(extraLoadResponse);
-
-                await attachJsonRequest(testInfo, {
-                    url: '/issuance/v1/card/load',
-                    token: tokenDetails.token,
-                    payload: extraLoadPayload,
-                    name: `day-${day}-extra-load-request`
-                });
-
-                await attachJsonResponse(testInfo, {
-                    status: extraLoadResponse.status(),
-                    headers: extraLoadResponse.headers(),
-                    body: extraLoadBody,
-                    name: `day-${day}-extra-load-response`
-                });
-
-                console.log(`6th load status: ${extraLoadResponse.status()}`);
-                console.log(`Failed wallets: ${extraLoadBody?.failedWallets}`);
-                expect(extraLoadResponse.status() >= 400 || extraLoadBody?.failedWallets > 0).toBeTruthy();
-
-                // Backdate all loads for this day
-                // We backdate loads by 'day' days (e.g., 1 to 5 days) to clear the Daily Load Limit.
-                // This keeps the loads within the CURRENT month, so they still count towards the Monthly Load Limit.
-                console.log(`Backdating Day ${day} loads...`);
-                const loadBackdatePayload = CardBackdateApi.buildBackdatePayload(24 * day, `Day ${day} Load Backdate`);
-                await cardBackdateApi.backdateCardLoadEntries(fullKycCardId, loadBackdatePayload, tokenDetails.token);
-
-                await new Promise(resolve => setTimeout(resolve, 3000)); // Wait for backend processing
-            });
-        }
-
-        // Verify monthly limit (₹50L) is enforced
-        await test.step('Verify Monthly Limit (₹50,00,000 exceeded)', async () => {
-            console.log(`\n=== Verifying Monthly Limit ===`);
-            console.log(`Total loaded this month: ₹${totalMonthlyLoad.toLocaleString()}`);
-
-            // Try to load more (should fail - monthly limit exceeded)
-            console.log(`\nTrying additional load (should fail - monthly limit reached)...`);
-
-            const monthlyLimitPayload = {
-                cardId: fullKycCardId,
-                wallets: [{ walletId, amount: '200000' }],
-                narration: 'Monthly Limit Test',
-                refId: TestDataGenerator.generateRandomString(10).replace(/[^a-zA-Z0-9]/g, '')
-            };
-
-            const monthlyLimitResponse = await apiClient.post('/issuance/v1/card/load', monthlyLimitPayload, {
-                timeout: 60000,
-                headers: {
-                    Authorization: `Bearer ${tokenDetails.token}`,
-                    'Content-Type': 'application/json',
-                },
-            });
-            const monthlyLimitBody = await safeParseBody(monthlyLimitResponse);
-
-            await attachJsonRequest(testInfo, {
-                url: '/issuance/v1/card/load',
-                token: tokenDetails.token,
-                payload: monthlyLimitPayload,
-                name: 'monthly-limit-exceeded-request'
-            });
-
-            await attachJsonResponse(testInfo, {
-                status: monthlyLimitResponse.status(),
-                headers: monthlyLimitResponse.headers(),
-                body: monthlyLimitBody,
-                name: 'monthly-limit-exceeded-response'
-            });
-
-            console.log(`Monthly limit load status: ${monthlyLimitResponse.status()}`);
-            console.log(`Response:`, JSON.stringify(monthlyLimitBody, null, 2));
-
-            // Should fail - monthly limit exceeded
-            expect(monthlyLimitResponse.status() >= 400 || monthlyLimitBody?.failedWallets > 0).toBeTruthy();
-
-            console.log(`\n✅ Monthly limit (₹50,00,000) enforced successfully`);
-        });
-    });
-
-    test('MIN KYC: Monthly & Yearly Load/ECOM Limits (₹1,20,000)', async ({ request }, testInfo) => {
+    test('MIN KYC: Monthly & Yearly Load Limits (₹1,20,000)', async ({ request }, testInfo) => {
         test.setTimeout(600000); // 10 minutes
 
         const defaults = require('../../../../constants/csc/defaults.json')[ENV] || {};
@@ -638,11 +399,11 @@ test.describe('CSC KYC Load Limits', () => {
         // Create fresh card for this test
         const minKycCardId = await createFreshCard(request, 'CSC_MIN_KYC');
 
-        console.log('\n=== MIN KYC Monthly & Yearly Load/ECOM Limits Test (₹1,20,000) ===');
+        console.log('\n=== MIN KYC Monthly & Yearly Load Limits Test (₹1,20,000) ===');
         console.log('Strategy: Simulate 12 months of ₹10k load & spend.');
-        console.log('1. Verify Monthly Limit (₹10k) in Month 1.');
+        console.log('1. Verify Monthly Load Limit (₹10k) in Month 1.');
         console.log('2. Verify Yearly Load Limit (₹1.2L) after 12 months.');
-        console.log('3. Verify Yearly ECOM Limit (₹1.2L) allowed throughout.');
+        console.log('Note: ECOM limits cannot be tested due to load limit conflicts.');
 
         let totalYearlyLoad = 0;
 
@@ -705,8 +466,9 @@ test.describe('CSC KYC Load Limits', () => {
                 const txnResponse = await demoTxnApi.performTransaction(txnPayload, tokenDetails.token);
                 const txnBody = await safeParseBody(txnResponse);
 
-                console.log(`ECOM ₹10,000: Status ${txnResponse.status()}`);
+                console.log(`ECOM ₹10,000: Status ${txnResponse.status()}, RC: ${txnBody?.rc || 'N/A'}`);
                 expect([200, 201, 202]).toContain(txnResponse.status());
+                expect(txnBody?.rc).toBe('00'); // Ensure transaction success
 
                 // Verify transaction success
                 if (txnBody?.rc !== '00' && !txnBody?.txnId) {
@@ -723,85 +485,18 @@ test.describe('CSC KYC Load Limits', () => {
                 console.log(`Wallet balance: ₹${balance}`);
                 if (balance > 0) throw new Error(`Wallet not empty! Balance: ${balance}`);
 
-                // Verify ECOM Limits before backdating
-                if (month === 1) {
-                    // Month 1: Verify Monthly ECOM Limit (₹10k)
-                    console.log(`\n=== Verifying Monthly ECOM Limit (₹10,000) ===`);
-                    console.log(`Total ECOM spent this month: ₹10,000`);
-                    console.log(`Attempting 2nd ECOM transaction (should fail)...`);
+                // Note: For MIN KYC, monthly load limit = monthly ECOM limit = ₹10,000
+                // and yearly load limit = yearly ECOM limit = ₹1,20,000
+                // We can't test yearly ECOM limit because:
+                // 1. We've loaded ₹1.2L (12 × ₹10k) - hit yearly load limit
+                // 2. We've spent ₹1.2L on ECOM
+                // 3. We can't load more money to test ECOM limit (yearly load limit already hit)
+                // The yearly LOAD limit is verified separately after this loop (line 789).
 
-                    // Load ₹10k to have balance
-                    const preloadPayload = {
-                        cardId: minKycCardId,
-                        wallets: [{ walletId, amount: '10000' }],
-                        narration: 'Monthly ECOM Limit Test',
-                        refId: TestDataGenerator.generateRandomString(10).replace(/[^a-zA-Z0-9]/g, '')
-                    };
-                    await apiClient.post('/issuance/v1/card/load', preloadPayload, {
-                        timeout: 60000,
-                        headers: {
-                            Authorization: `Bearer ${tokenDetails.token}`,
-                            'Content-Type': 'application/json',
-                        },
-                    });
-                    await new Promise(resolve => setTimeout(resolve, 2000));
-
-                    const limitTxnPayload = buildDemoTxnPayload(minKycCardId, 'ECOM', '10000');
-                    const limitTxnResponse = await demoTxnApi.performTransaction(limitTxnPayload, tokenDetails.token);
-                    const limitTxnBody = await safeParseBody(limitTxnResponse);
-
-                    console.log(`Status: ${limitTxnResponse.status()}`);
-                    console.log(`Response:`, JSON.stringify(limitTxnBody, null, 2));
-
-                    const txnFailed = limitTxnResponse.status() >= 400 ||
-                        limitTxnBody?.rc !== '00' ||
-                        !limitTxnBody?.txnId;
-                    expect(txnFailed).toBeTruthy();
-                    console.log(`✅ Monthly ECOM Limit enforced`);
-
-                    // Empty the wallet before backdating
-                    // (The extra ₹10k will remain, but won't affect yearly limits since it's in month 1)
-                }
-
-                if (month === 12) {
-                    // Month 12: Verify Yearly ECOM Limit (₹1.2L)
-                    console.log(`\n=== Verifying Yearly ECOM Limit (₹1,20,000) ===`);
-                    console.log(`Total ECOM spent this year: ₹1,20,000`);
-                    console.log(`Attempting 13th ECOM transaction (should fail)...`);
-
-                    // Load ₹10k to have balance
-                    const preloadPayload = {
-                        cardId: minKycCardId,
-                        wallets: [{ walletId, amount: '10000' }],
-                        narration: 'Yearly ECOM Limit Test',
-                        refId: TestDataGenerator.generateRandomString(10).replace(/[^a-zA-Z0-9]/g, '')
-                    };
-                    await apiClient.post('/issuance/v1/card/load', preloadPayload, {
-                        timeout: 60000,
-                        headers: {
-                            Authorization: `Bearer ${tokenDetails.token}`,
-                            'Content-Type': 'application/json',
-                        },
-                    });
-                    await new Promise(resolve => setTimeout(resolve, 2000));
-
-                    const limitTxnPayload = buildDemoTxnPayload(minKycCardId, 'ECOM', '10000');
-                    const limitTxnResponse = await demoTxnApi.performTransaction(limitTxnPayload, tokenDetails.token);
-                    const limitTxnBody = await safeParseBody(limitTxnResponse);
-
-                    console.log(`Status: ${limitTxnResponse.status()}`);
-                    console.log(`Response:`, JSON.stringify(limitTxnBody, null, 2));
-
-                    const txnFailed = limitTxnResponse.status() >= 400 ||
-                        limitTxnBody?.rc !== '00' ||
-                        !limitTxnBody?.txnId;
-                    expect(txnFailed).toBeTruthy();
-                    console.log(`✅ Yearly ECOM Limit enforced`);
-                }
-
-                // 5. Backdate Transaction & Load to previous months
-                // We backdate by 30 * month days to distribute them across the year
-                const daysBack = 30 * month;
+                // 5. Backdate Transaction & Load to clear monthly limits
+                // Backdate by 35 days (user specified) to move to previous month
+                // This assumes the API shifts existing entries or clock cumulatively
+                const daysBack = 35;
 
                 if (txnId) {
                     const backdatePayload = CardBackdateApi.buildBackdatePayload(24 * daysBack, `Month ${month} Txn Backdate`);

@@ -6,11 +6,13 @@ export class AusfEcollectApi {
 
     /**
      * Trigger AUSF e-collect callback to load money to org
-     * Note: This endpoint currently does not require authentication
      * @param payload - The callback payload
+     * @param token - Optional issuer token for authentication
      * @returns API response
      */
-    async triggerCallback(payload: Record<string, unknown>): Promise<APIResponse> {
-        return this.client.post('/issuance/v1/ausf/ecollect/callback', payload);
+    async triggerCallback(payload: Record<string, unknown>, token?: string): Promise<APIResponse> {
+        return this.client.post('/issuance/v1/ausf/ecollect/callback', payload, {
+            headers: token ? { Authorization: `Bearer ${token}` } : undefined
+        });
     }
 }

@@ -10,9 +10,10 @@ import { CardFlagsApi } from '../../../../apis/cardFlags';
 import { CardUnloadApi } from '../../../../apis/cardUnload';
 import { CardLockApi } from '../../../../apis/cardLock';
 import { DemoTransactionApi } from '../../../../apis/demoTransactions';
+import { CardReplaceApi } from '../../../../apis/cardReplace';
 import { buildCardholderPayload, buildCardLoadPayload } from './payloadBuilder';
 import { buildDemoTxnPayload } from '../transactions/payloadBuilder';
-import { safeParseBody } from '../../helpers/apiTestUtils';
+import { safeParseBody, attachJsonRequest, attachJsonResponse } from '../../helpers/apiTestUtils';
 import { ORG_ID, CARD_PROGRAM_WALLET_ID } from '../../../../constants/ausf/org.constants';
 import { DEFAULT_WALLET_ID } from '../../../../constants/ausf/defaults';
 
@@ -105,7 +106,7 @@ test.describe('Card Operations', () => {
         return Number((body as any).wallets?.prepaidBalance ?? 0);
     }
 
-    test('should successfully unload amount from card', async ({ request }) => {
+    test('should successfully unload amount from card', async ({ request }, testInfo) => {
         test.setTimeout(60000);
         const { cardId, walletId } = await createAndLoadCard(request, '10000');
         const apiClient = new ApiClient(request);
@@ -118,11 +119,28 @@ test.describe('Card Operations', () => {
 
         // Unload 500
         const unloadPayload = CardUnloadApi.buildUnloadPayload(cardId, walletId, '500', 'Test unload');
+
+        // Attach request
+        await attachJsonRequest(testInfo, {
+            url: '/issuance/v1/card/unload',
+            token: adminToken,
+            payload: unloadPayload,
+            name: 'unload-request'
+        });
+
         const unloadResponse = await cardUnloadApi.unloadCard(unloadPayload, adminToken);
+        const unloadBody = await safeParseBody(unloadResponse);
+
+        // Attach response
+        await attachJsonResponse(testInfo, {
+            status: unloadResponse.status(),
+            headers: unloadResponse.headers(),
+            body: unloadBody,
+            name: 'unload-response'
+        });
 
         console.log(`Unload Response Status: ${unloadResponse.status()}`);
-        const unloadBody = await safeParseBody(unloadResponse);
-        console.log('Unload Response:', JSON.stringify(unloadPayload, null, 2));
+        console.log('Unload Request:', JSON.stringify(unloadPayload, null, 2));
         console.log('Unload Response Body:', JSON.stringify(unloadBody, null, 2));
 
         if (unloadResponse.status() !== 200) {
@@ -142,7 +160,7 @@ test.describe('Card Operations', () => {
         }
     });
 
-    test('should lock and unlock a card', async ({ request }) => {
+    test('should lock and unlock a card', async ({ request }, testInfo) => {
         test.setTimeout(60000);
         const { cardId } = await createAndLoadCard(request, '5000');
         const apiClient = new ApiClient(request);
@@ -155,10 +173,25 @@ test.describe('Card Operations', () => {
         // 1. Lock the card
         console.log('\n1. Locking card...');
         const lockPayload = CardLockApi.buildLockPayload(cardId, true);
+
+        await attachJsonRequest(testInfo, {
+            url: '/issuance/v1/card/lock',
+            token: adminToken,
+            payload: lockPayload,
+            name: 'lock-card-request'
+        });
+
         const lockResponse = await cardLockApi.lockCard(lockPayload, adminToken);
+        const lockBody = await safeParseBody(lockResponse);
+
+        await attachJsonResponse(testInfo, {
+            status: lockResponse.status(),
+            headers: lockResponse.headers(),
+            body: lockBody,
+            name: 'lock-card-response'
+        });
 
         console.log(`Lock Response Status: ${lockResponse.status()}`);
-        const lockBody = await safeParseBody(lockResponse);
         console.log('Lock Response:', JSON.stringify(lockBody, null, 2));
 
         if (lockResponse.status() !== 200) {
@@ -173,31 +206,78 @@ test.describe('Card Operations', () => {
 
         // 2. Try locking already locked card
         console.log('\n2. Trying to lock already locked card...');
+
+        await attachJsonRequest(testInfo, {
+            url: '/issuance/v1/card/lock',
+            token: adminToken,
+            payload: lockPayload,
+            name: 'lock-again-request'
+        });
+
         const lockAgainResponse = await cardLockApi.lockCard(lockPayload, adminToken);
         const lockAgainBody = await safeParseBody(lockAgainResponse);
+
+        await attachJsonResponse(testInfo, {
+            status: lockAgainResponse.status(),
+            headers: lockAgainResponse.headers(),
+            body: lockAgainBody,
+            name: 'lock-again-response'
+        });
+
         console.log('Lock Again Response:', JSON.stringify(lockAgainBody, null, 2));
         console.log(`Status: ${lockAgainResponse.status()}`);
 
         // 3. Unlock the card
         console.log('\n3. Unlocking card...');
         const unlockPayload = CardLockApi.buildLockPayload(cardId, false);
+
+        await attachJsonRequest(testInfo, {
+            url: '/issuance/v1/card/lock',
+            token: adminToken,
+            payload: unlockPayload,
+            name: 'unlock-card-request'
+        });
+
         const unlockResponse = await cardLockApi.lockCard(unlockPayload, adminToken);
+        const unlockBody = await safeParseBody(unlockResponse);
+
+        await attachJsonResponse(testInfo, {
+            status: unlockResponse.status(),
+            headers: unlockResponse.headers(),
+            body: unlockBody,
+            name: 'unlock-card-response'
+        });
 
         expect(unlockResponse.status()).toBe(200);
-        const unlockBody = await safeParseBody(unlockResponse);
         console.log('Unlock Response:', JSON.stringify(unlockBody, null, 2));
         expect((unlockBody as any).message).toContain('ACTIVE');
         console.log('✅ Card unlocked successfully');
 
         // 4. Try unlocking already unlocked card
         console.log('\n4. Trying to unlock already unlocked card...');
+
+        await attachJsonRequest(testInfo, {
+            url: '/issuance/v1/card/lock',
+            token: adminToken,
+            payload: unlockPayload,
+            name: 'unlock-again-request'
+        });
+
         const unlockAgainResponse = await cardLockApi.lockCard(unlockPayload, adminToken);
         const unlockAgainBody = await safeParseBody(unlockAgainResponse);
+
+        await attachJsonResponse(testInfo, {
+            status: unlockAgainResponse.status(),
+            headers: unlockAgainResponse.headers(),
+            body: unlockAgainBody,
+            name: 'unlock-again-response'
+        });
+
         console.log('Unlock Again Response:', JSON.stringify(unlockAgainBody, null, 2));
         console.log(`Status: ${unlockAgainResponse.status()}`);
     });
 
-    test('should block a card and prevent transactions', async ({ request }) => {
+    test('should block a card and prevent transactions', async ({ request }, testInfo) => {
         test.setTimeout(60000);
         const { cardId } = await createAndLoadCard(request, '5000');
         const apiClient = new ApiClient(request);
@@ -215,10 +295,25 @@ test.describe('Card Operations', () => {
         // 1. Block the card
         console.log('\n1. Blocking card (irreversible)...');
         const blockPayload = CardLockApi.buildBlockPayload(cardId, 'STOLEN');
+
+        await attachJsonRequest(testInfo, {
+            url: '/issuance/v1/card/block',
+            token: adminToken,
+            payload: blockPayload,
+            name: 'block-card-request'
+        });
+
         const blockResponse = await cardLockApi.blockCard(blockPayload, adminToken);
+        const blockBody = await safeParseBody(blockResponse);
+
+        await attachJsonResponse(testInfo, {
+            status: blockResponse.status(),
+            headers: blockResponse.headers(),
+            body: blockBody,
+            name: 'block-card-response'
+        });
 
         expect(blockResponse.status()).toBe(200);
-        const blockBody = await safeParseBody(blockResponse);
         console.log('Block Response:', JSON.stringify(blockBody, null, 2));
         expect((blockBody as any).message).toContain('BLOCKED');
         console.log('✅ Card blocked successfully');
@@ -228,10 +323,25 @@ test.describe('Card Operations', () => {
         const cardLoadApi = new CardLoadApi(apiClient);
         const walletId = CARD_PROGRAM_WALLET_ID || DEFAULT_WALLET_ID;
         const loadPayload = buildCardLoadPayload(cardId, walletId!, '1000');
+
+        await attachJsonRequest(testInfo, {
+            url: '/issuance/v1/card/load',
+            token: adminToken,
+            payload: loadPayload,
+            name: 'load-blocked-card-request'
+        });
+
         const loadResponse = await cardLoadApi.loadCard(loadPayload, adminToken);
+        const loadBody = await safeParseBody(loadResponse);
+
+        await attachJsonResponse(testInfo, {
+            status: loadResponse.status(),
+            headers: loadResponse.headers(),
+            body: loadBody,
+            name: 'load-blocked-card-response'
+        });
 
         console.log(`Load Response Status: ${loadResponse.status()}`);
-        const loadBody = await safeParseBody(loadResponse);
         console.log('Load Response:', JSON.stringify(loadBody, null, 2));
 
         if (loadResponse.status() !== 200) {
@@ -243,10 +353,25 @@ test.describe('Card Operations', () => {
         // 3. Try to perform transaction on blocked card
         console.log('\n3. Trying POS transaction on blocked card (should fail)...');
         const txnPayload = buildDemoTxnPayload(cardId, 'POS', '100');
+
+        await attachJsonRequest(testInfo, {
+            url: '/demo/transaction',
+            token: adminToken,
+            payload: txnPayload,
+            name: 'txn-blocked-card-request'
+        });
+
         const txnResponse = await demoTransactionApi.performTransaction(txnPayload, adminToken);
+        const txnBody = await safeParseBody(txnResponse);
+
+        await attachJsonResponse(testInfo, {
+            status: txnResponse.status(),
+            headers: txnResponse.headers(),
+            body: txnBody,
+            name: 'txn-blocked-card-response'
+        });
 
         console.log(`Transaction Response Status: ${txnResponse.status()}`);
-        const txnBody = await safeParseBody(txnResponse);
         console.log('Transaction Response:', JSON.stringify(txnBody, null, 2));
 
         // We verify block by checking that balance is NOT deducted, even if API returns 200
@@ -262,5 +387,85 @@ test.describe('Card Operations', () => {
         } else {
             console.log(`⚠️  Balance changed from ${initialBalance} to ${finalBalance}`);
         }
+    });
+
+    test('should successfully replace a blocked card', async ({ request }, testInfo) => {
+        test.setTimeout(90000);
+        const { cardId } = await createAndLoadCard(request, '5000');
+        const apiClient = new ApiClient(request);
+        const cardReplaceApi = new CardReplaceApi(apiClient);
+        const cardLockApi = new CardLockApi(apiClient);
+
+        // Wait for card to become ACTIVE
+        console.log('Waiting for card to become ACTIVE...');
+        await new Promise(resolve => setTimeout(resolve, 15000));
+
+        // Step 1: Block the card first (only BLOCKED cards can be replaced)
+        console.log('\n1. Blocking card (required before replacement)...');
+        const blockPayload = CardLockApi.buildBlockPayload(cardId, 'LOST');
+
+        await attachJsonRequest(testInfo, {
+            url: '/issuance/v1/card/block',
+            token: adminToken,
+            payload: blockPayload,
+            name: 'block-before-replace-request'
+        });
+
+        const blockResponse = await cardLockApi.blockCard(blockPayload, adminToken);
+        const blockBody = await safeParseBody(blockResponse);
+
+        await attachJsonResponse(testInfo, {
+            status: blockResponse.status(),
+            headers: blockResponse.headers(),
+            body: blockBody,
+            name: 'block-before-replace-response'
+        });
+
+        console.log(`Block Response Status: ${blockResponse.status()}`);
+        console.log('Block Response:', JSON.stringify(blockBody, null, 2));
+        expect(blockResponse.status()).toBe(200);
+        console.log('✅ Card blocked successfully');
+
+        await new Promise(resolve => setTimeout(resolve, 2000));
+
+        // Step 2: Replace the blocked card
+        console.log('\n2. Replacing card...');
+        const replacePayload = CardReplaceApi.buildReplacePayload('LOST', '45', 'DIGITAL_ONLY_CARD');
+
+        await attachJsonRequest(testInfo, {
+            url: `/issuance/v1/cards/${cardId}/replace`,
+            token: adminToken,
+            payload: replacePayload,
+            name: 'replace-card-request'
+        });
+
+        const replaceResponse = await cardReplaceApi.replaceCard(cardId, replacePayload, adminToken);
+        const replaceBody = await safeParseBody(replaceResponse);
+
+        await attachJsonResponse(testInfo, {
+            status: replaceResponse.status(),
+            headers: replaceResponse.headers(),
+            body: replaceBody,
+            name: 'replace-card-response'
+        });
+
+        console.log(`Replace Response Status: ${replaceResponse.status()}`);
+        console.log('Replace Response:', JSON.stringify(replaceBody, null, 2));
+
+        // Verify replacement was successful
+        if (replaceResponse.status() === 200 || replaceResponse.status() === 201) {
+            console.log('✅ Card replaced successfully');
+
+            // Check if new card ID is returned
+            const newCardId = (replaceBody as any).cardId || (replaceBody as any).newCardId;
+            if (newCardId) {
+                console.log(`New Card ID: ${newCardId}`);
+            }
+        } else {
+            console.log(`⚠️  Card replacement returned status ${replaceResponse.status()}`);
+            console.log('Response:', JSON.stringify(replaceBody, null, 2));
+        }
+
+        expect([200, 201, 202]).toContain(replaceResponse.status());
     });
 });

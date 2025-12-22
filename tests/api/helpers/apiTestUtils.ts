@@ -20,11 +20,11 @@ export async function attachJsonRequest(
     ? url
     : `${normalizedBaseURL}${url.startsWith('/') ? '' : '/'}${url}`;
 
-const debugLog = [
-  `Request URL: ${resolvedUrl}`,
-  token ? `Authorization Header: Bearer ${token}` : 'Authorization Header: <not-set>',
-  `Request Payload: ${JSON.stringify(payload ?? {}, null, 2)}`,
-].join('\n');
+  const debugLog = [
+    `Request URL: ${resolvedUrl}`,
+    token ? `Authorization Header: Bearer ${token}` : 'Authorization Header: <not-set>',
+    `Request Payload: ${JSON.stringify(payload ?? {}, null, 2)}`,
+  ].join('\n');
 
   await testInfo.attach(name, {
     contentType: 'text/plain',

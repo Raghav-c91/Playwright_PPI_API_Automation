@@ -1,11 +1,12 @@
 # Playwright API Automation Project
 
-A comprehensive API automation testing framework built with Playwright and TypeScript for testing the Issuance API platform.
+A comprehensive API automation testing framework built with Playwright and TypeScript for testing the Issuance API platform across multiple issuers (AUSF, CSC, IOB).
 
 ## 📋 Table of Contents
 
 - [Features](#features)
 - [Project Structure](#project-structure)
+- [Test Catalog](#test-catalog)
 - [Prerequisites](#prerequisites)
 - [Installation](#installation)
 - [Configuration](#configuration)
@@ -19,6 +20,7 @@ A comprehensive API automation testing framework built with Playwright and TypeS
 
 - **TypeScript Support**: Fully typed test framework
 - **Playwright Test Runner**: Fast and reliable test execution
+- **Multi-Issuer Support**: Tests for AUSF, CSC, and IOB issuers
 - **Reusable Utilities**: API helpers, validators, and test data generators
 - **Modular Architecture**: Separation of concerns with API clients, payloads, and tests
 - **Multiple Reporters**: HTML, JSON, and console reporting
@@ -29,24 +31,30 @@ A comprehensive API automation testing framework built with Playwright and TypeS
 
 ```
 playwright-api-automation/
-├── apis/                  # API abstraction layers (Cardholders, Orgs, etc.)
+├── apis/                  # API abstraction layers
 ├── clients/               # Base API client wrapper
 ├── config/                # Configuration files
-├── constants/             # Project constants (IDs, Enums)
+├── constants/             # Issuer-specific constants
+│   ├── ausf/              # AUSF defaults
+│   ├── csc/               # CSC defaults
+│   ├── iob/               # IOB defaults
+│   └── issuer.constants.ts
 ├── tests/
 │   └── api/
-│       ├── cardholders/   # Cardholder creation and validation tests
-│       ├── kyc/           # KYC limit validation tests
-│       ├── orgs/          # Organization, Card Program, and Wallet tests
-│       ├── transactions/  # Demo transaction tests
-│       └── workflows/     # End-to-end setup workflows
-├── utils/                 # Utilities (Login, Data Generation, Validators)
+│       ├── ausf/          # AUSF tests (Org, Cards, KYC, Transactions)
+│       ├── csc/           # CSC tests (Org, Customers, Transactions)
+│       ├── iob/           # IOB tests (Org, Gift Card, NCMC)
+│       └── helpers/       # Shared test helpers
+├── utils/                 # Utilities (Login, Data Generation)
 ├── reports/               # Test reports (auto-generated)
+├── TEST_CATALOG.md        # Comprehensive test documentation
 ├── playwright.config.ts   # Playwright configuration
-├── tsconfig.json          # TypeScript configuration
-├── .env.example           # Environment variables template
 └── package.json           # Project dependencies
 ```
+
+## 📚 Test Catalog
+
+See **[TEST_CATALOG.md](TEST_CATALOG.md)** for a comprehensive overview of all tests across AUSF, CSC, and IOB issuers.
 
 ## 🔧 Prerequisites
 

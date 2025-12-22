@@ -678,6 +678,17 @@ test.describe('AUSF IMPS KYC Limits', () => {
 
         await new Promise(resolve => setTimeout(resolve, 2000));
 
+        await test.step('Attempt transfer exceeding monthly limit (should fail)', async () => {
+            console.log('\n--- Attempt Transfer > Beneficiary Monthly Limit ---');
+            // monthly limit is 1000, try 1500
+            const result = await performImpsTransfer(
+                request, cardId, beneficiaryId, '1500', customerToken, testInfo, 'over-limit-amount-fail'
+            );
+
+            expect(result.status >= 400 || !result.success).toBeTruthy();
+            console.log(`✅ Over-limit transfer rejected: ${result.message}`);
+        });
+
         await test.step('First transfer (should succeed)', async () => {
             console.log('\n--- First Transfer ---');
             const result = await performImpsTransfer(

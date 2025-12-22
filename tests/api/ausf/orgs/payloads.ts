@@ -22,7 +22,7 @@ export function buildAusfOrgPayload(): Record<string, unknown> {
         issuerCode: AUSF_ISSUER_CODE,
         issuerAccountNumber: '2111249633995641',
         issuerAccountIFSC: 'SBIN0070001',
-        clientId: null,
+        clientId: null,//New changes for ausf
         physicalGiftCardBusinessName: null,
         virtualGiftCardBusinessName: null,
         issuerAccountType: 'SAVING_ACCOUNT',

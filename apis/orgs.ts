@@ -28,5 +28,19 @@ export class OrgApi {
       },
     });
   }
+
+  /**
+   * Get admins of an organization
+   * @param orgId - The organization ID
+   * @param token - Authentication token
+   * @returns API response with list of admins
+   */
+  async getAdmins(orgId: string, token: string): Promise<APIResponse> {
+    return await this.client.get(`/issuance/v1/orgs/${orgId}/admins`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+  }
 }
 

@@ -2,6 +2,8 @@
 
 This project contains automated API tests for the AUSF (AU Small Finance Bank) integration, covering the full lifecycle of organization setup, cardholder management, card operations, and transaction processing.
 
+> **See [TEST_CATALOG.md](../../../TEST_CATALOG.md) for a comprehensive overview of all tests across AUSF, CSC, and IOB issuers.**
+
 ## Project Structure
 
 The tests are organized by functional area within `tests/api/ausf`:

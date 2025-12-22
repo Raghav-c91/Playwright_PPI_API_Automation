@@ -23,4 +23,12 @@ export class CardholderApi {
       },
     });
   }
+
+  async mapKit(payload: Record<string, any>, token: string): Promise<APIResponse> {
+    return await this.client.post(`${this.endpoint}/map`, payload, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+  }
 }

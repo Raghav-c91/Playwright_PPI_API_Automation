@@ -20,7 +20,7 @@ A comprehensive API automation testing framework built with Playwright and TypeS
 
 - **TypeScript Support**: Fully typed test framework
 - **Playwright Test Runner**: Fast and reliable test execution
-- **Multi-Issuer Support**: Tests for AUSF, CSC, and IOB issuers
+- **Multi-Issuer Support**: Tests for AUSF, CSC, IOB, and Junio issuers
 - **Reusable Utilities**: API helpers, validators, and test data generators
 - **Modular Architecture**: Separation of concerns with API clients, payloads, and tests
 - **Multiple Reporters**: HTML, JSON, and console reporting
@@ -38,12 +38,14 @@ playwright-api-automation/
 │   ├── ausf/              # AUSF defaults
 │   ├── csc/               # CSC defaults
 │   ├── iob/               # IOB defaults
+│   ├── junio/             # Junio defaults
 │   └── issuer.constants.ts
 ├── tests/
 │   └── api/
 │       ├── ausf/          # AUSF tests (Org, Cards, KYC, Transactions)
 │       ├── csc/           # CSC tests (Org, Customers, Transactions)
 │       ├── iob/           # IOB tests (Org, Gift Card, NCMC)
+│       ├── junio/         # Junio tests (Org, Card Programs)
 │       └── helpers/       # Shared test helpers
 ├── utils/                 # Utilities (Login, Data Generation)
 ├── reports/               # Test reports (auto-generated)

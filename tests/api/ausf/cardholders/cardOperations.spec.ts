@@ -33,7 +33,7 @@ test.describe('Card Operations', () => {
         issuerToken = issuerDetails.token;
     });
 
-    async function createAndLoadCard(request: any, loadAmount: string = '10000'): Promise<{ cardId: string, walletId: string }> {
+    async function createAndLoadCard(request: any, loadAmount: string = '10000', testInfo?: any): Promise<{ cardId: string, walletId: string }> {
         const apiClient = new ApiClient(request);
         const cardholderApi = new CardholderApi(apiClient);
         const cardLoadApi = new CardLoadApi(apiClient);
@@ -47,22 +47,49 @@ test.describe('Card Operations', () => {
         while (retries > 0) {
             try {
                 const payload = buildCardholderPayload(ORG_ID ?? undefined);
-                const response = await cardholderApi.createCardholder(payload, adminToken);
 
-                if (response.status() === 200) {
-                    const body = await safeParseBody(response);
-                    cardId = (body as any).cardId || (body as any).cardholderId || (body as any).id;
-
-                    if (cardId) break;
+                // Log Request
+                console.log(`[Attempt ${4 - retries}] Creating Cardholder. Payload mobile: ${payload.mobile}`);
+                if (testInfo) {
+                    await attachJsonRequest(testInfo, {
+                        url: '/issuance/v1/cardholders',
+                        token: adminToken,
+                        payload,
+                        name: `create-card-request-retry-${4 - retries}`
+                    });
                 }
 
-                console.log(`Card creation failed or pending. Retrying... (${retries} left)`);
+                const response = await cardholderApi.createCardholder(payload, adminToken);
+                const body = await safeParseBody(response);
+
+                // Log Response
+                console.log(`[Attempt ${4 - retries}] Create Response Status: ${response.status()}`);
+                if (response.status() !== 200) {
+                    console.log(`[Attempt ${4 - retries}] Response Body: ${JSON.stringify(body, null, 2)}`);
+                }
+
+                if (testInfo) {
+                    await attachJsonResponse(testInfo, {
+                        status: response.status(),
+                        headers: response.headers(),
+                        body,
+                        name: `create-card-response-retry-${4 - retries}`
+                    });
+                }
+
+                if (response.status() === 200) {
+                    const parsedBody = body as any;
+                    cardId = parsedBody.cardId || parsedBody.cardholderId || parsedBody.id;
+                    if (cardId) break;
+                } else {
+                    console.log(`Card creation failed with status ${response.status()}. Retrying...`);
+                }
             } catch (e) {
                 console.log(`Card creation error: ${e}. Retrying...`);
             }
 
             retries--;
-            await new Promise(resolve => setTimeout(resolve, 3000));
+            if (retries > 0) await new Promise(resolve => setTimeout(resolve, 3000));
         }
 
         if (!cardId) {
@@ -90,7 +117,34 @@ test.describe('Card Operations', () => {
 
         // Load card
         const loadPayload = buildCardLoadPayload(cardId, walletId, loadAmount);
-        await cardLoadApi.loadCard(loadPayload, adminToken);
+
+        console.log(`Loading ${loadAmount} to card ${cardId}...`);
+        if (testInfo) {
+            await attachJsonRequest(testInfo, {
+                url: '/issuance/v1/card/load',
+                token: adminToken,
+                payload: loadPayload,
+                name: 'card-load-request'
+            });
+        }
+
+        const loadResponse = await cardLoadApi.loadCard(loadPayload, adminToken);
+        const loadBody = await safeParseBody(loadResponse);
+
+        if (testInfo) {
+            await attachJsonResponse(testInfo, {
+                status: loadResponse.status(),
+                headers: loadResponse.headers(),
+                body: loadBody,
+                name: 'card-load-response'
+            });
+        }
+
+        console.log(`Load Response Status: ${loadResponse.status()}`);
+        if (loadResponse.status() !== 200) {
+            console.log(`Load Failed Body: ${JSON.stringify(loadBody, null, 2)}`);
+        }
+
         await new Promise(resolve => setTimeout(resolve, 3000));
 
         console.log(`Loaded ${loadAmount} to card ${cardId}`);
@@ -108,7 +162,7 @@ test.describe('Card Operations', () => {
 
     test('should successfully unload amount from card', async ({ request }, testInfo) => {
         test.setTimeout(60000);
-        const { cardId, walletId } = await createAndLoadCard(request, '10000');
+        const { cardId, walletId } = await createAndLoadCard(request, '10000', testInfo);
         const apiClient = new ApiClient(request);
         const cardUnloadApi = new CardUnloadApi(apiClient);
 
@@ -162,7 +216,7 @@ test.describe('Card Operations', () => {
 
     test('should lock and unlock a card', async ({ request }, testInfo) => {
         test.setTimeout(60000);
-        const { cardId } = await createAndLoadCard(request, '5000');
+        const { cardId } = await createAndLoadCard(request, '5000', testInfo);
         const apiClient = new ApiClient(request);
         const cardLockApi = new CardLockApi(apiClient);
 
@@ -279,7 +333,7 @@ test.describe('Card Operations', () => {
 
     test('should block a card and prevent transactions', async ({ request }, testInfo) => {
         test.setTimeout(60000);
-        const { cardId } = await createAndLoadCard(request, '5000');
+        const { cardId } = await createAndLoadCard(request, '5000', testInfo);
         const apiClient = new ApiClient(request);
         const cardLockApi = new CardLockApi(apiClient);
         const demoTransactionApi = new DemoTransactionApi(apiClient);
@@ -391,7 +445,7 @@ test.describe('Card Operations', () => {
 
     test('should successfully replace a blocked card', async ({ request }, testInfo) => {
         test.setTimeout(90000);
-        const { cardId } = await createAndLoadCard(request, '5000');
+        const { cardId } = await createAndLoadCard(request, '5000', testInfo);
         const apiClient = new ApiClient(request);
         const cardReplaceApi = new CardReplaceApi(apiClient);
         const cardLockApi = new CardLockApi(apiClient);

@@ -7,8 +7,9 @@ This document provides a comprehensive overview of all test suites available for
 | Issuer | Test Files | Status |
 |:-------|:----------:|:------:|
 | **AUSF** | 14 | ✅ Complete |
-| **CSC** | 6 | ✅ Complete |
+| **CSC** | 7 | ✅ Complete |
 | **IOB** | 4 | 🔄 In Progress |
+| **Junio** | 1 | ✅ Complete |
 
 ---
 
@@ -39,12 +40,21 @@ This document provides a comprehensive overview of all test suites available for
 
 | Test File | Description | Test Cases |
 |:----------|:------------|:----------:|
-| `orgs/orgs.spec.ts` | Org Management: creation, approval | 6 |
-| `customers/customercard.spec.ts` | Customer & Card creation (Full KYC, Min KYC) | 4 |
+| `orgs/orgs.spec.ts` | Org Management: creation, approval, No KYC NCMC Setup | 7 |
+| `customers/customercard.spec.ts` | Customer & Card creation (Full KYC, Min KYC, No KYC NCMC) | 5 |
 | `transactions/demoTransactions.spec.ts` | Transactions & Monthly limits: ECOM, POS, TAP, ATM | 10+ |
 | `kyc/loadLimits.spec.ts` | Load limits: daily amount & count | 2 |
 | `kyc/monthlyLimits.spec.ts` | Monthly count limits (99 txns) | 4 |
 | `kyc/yearlyLimits.spec.ts` | Yearly limits | 4 |
+| `kyc/customerIssuerRules.spec.ts` | Customer Issuer Rules: Velocity & Transaction Limits | 1 |
+
+---
+
+## Junio Tests
+
+| Test File | Description | Test Cases | Status |
+|:----------|:------------|:----------:|:------:|
+| `orgs/orgs.spec.ts` | Org Management: creation, approval, programs, wallets | 4 | ✅ |
 
 ---
 

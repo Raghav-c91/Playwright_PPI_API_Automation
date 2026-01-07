@@ -6,7 +6,7 @@ export function buildAusfOrgPayload(): Record<string, unknown> {
   const businessName = `Auto Org ${uniqueSuffix}`;
   return {
     org: {
-      name: `org-${uniqueSuffix}`,
+      name: `AUSF-org-${uniqueSuffix}`,
       description: `Automated org ${uniqueSuffix}`,
       businessType: 'PRIVATE',
       displayName: businessName,
@@ -22,7 +22,7 @@ export function buildAusfOrgPayload(): Record<string, unknown> {
         issuerCode: AUSF_ISSUER_CODE,
         issuerAccountNumber: '2111249633995641',
         issuerAccountIFSC: 'SBIN0070001',
-        clientId: null,//New changes for ausf
+        clientId: 'A2344',//New changes for ausf
         physicalGiftCardBusinessName: null,
         virtualGiftCardBusinessName: null,
         issuerAccountType: 'SAVING_ACCOUNT',
@@ -45,7 +45,7 @@ export function buildAusfOrgPayload(): Record<string, unknown> {
     walletBased: false,
     visible: false,
     brandTag: "",
-    vanNumber: TestDataGenerator.generateRandomDigits(11)
+    vanNumber: 'ZAGLE002PS'//TestDataGenerator.generateRandomDigits(11) //New changes for ausf
   };
 }
 

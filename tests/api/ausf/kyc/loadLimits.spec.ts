@@ -6,7 +6,7 @@ import { CardholderApi } from '../../../../apis/cardholders';
 import { CardsApi } from '../../../../apis/cards';
 import { CardLoadApi } from '../../../../apis/cardLoad';
 import { buildCardholderPayload, buildCardLoadPayload } from '../cardholders/payloadBuilder';
-import { safeParseBody } from '../../helpers/apiTestUtils';
+import { attachJsonRequest, attachJsonResponse, safeParseBody } from '../../helpers/apiTestUtils';
 import { ORG_ID, CARD_PROGRAM_WALLET_ID } from '../../../../constants/ausf/org.constants';
 import { DEFAULT_WALLET_ID } from '../../../../constants/ausf/defaults';
 
@@ -29,15 +29,30 @@ test.describe('KYC Load Limits', () => {
         issuerToken = issuerDetails.token;
     });
 
-    async function createCardholderAndGetId(request: any): Promise<string> {
+    async function createCardholderAndGetId(request: any, testInfo: any): Promise<string> {
         const apiClient = new ApiClient(request);
         const cardholderApi = new CardholderApi(apiClient);
 
         const payload = buildCardholderPayload(ORG_ID ?? undefined);
+
+        await attachJsonRequest(testInfo, {
+            url: '/issuance/v1/cardholders',
+            token: adminToken,
+            payload,
+            name: 'create-cardholder-request'
+        });
+
         const response = await cardholderApi.createCardholder(payload, adminToken);
+        const body = await safeParseBody(response);
+
+        await attachJsonResponse(testInfo, {
+            status: response.status(),
+            headers: response.headers(),
+            body,
+            name: 'create-cardholder-response'
+        });
 
         expect(response.status()).toBe(200);
-        const body = await safeParseBody(response);
 
         const cardId = (body as any).cardId || (body as any).cardholderId;
         if (!cardId) {
@@ -51,8 +66,8 @@ test.describe('KYC Load Limits', () => {
         return cardId;
     }
 
-    test('should enforce daily load amount limit (Max 185,000)', async ({ request }) => {
-        const cardId = await createCardholderAndGetId(request);
+    test('should enforce daily load amount limit (Max 185,000)', async ({ request }, testInfo) => {
+        const cardId = await createCardholderAndGetId(request, testInfo);
         const walletId = CARD_PROGRAM_WALLET_ID ?? DEFAULT_WALLET_ID;
         const apiClient = new ApiClient(request);
         const cardLoadApi = new CardLoadApi(apiClient);
@@ -62,6 +77,13 @@ test.describe('KYC Load Limits', () => {
         // 1. Try to load 200,000 (Single load > 185,000 Limit) -> Should fail
         const loadAmountOverLimit = '200000';
         const payloadOverLimit = buildCardLoadPayload(cardId, walletId, loadAmountOverLimit);
+
+        await attachJsonRequest(testInfo, {
+            url: '/issuance/v1/card/load/via-account',
+            token: issuerToken,
+            payload: payloadOverLimit,
+            name: 'load-over-limit-request'
+        });
 
         // Retry logic for the very first load (even if it's expected to fail, we want to ensure it's not a 500 error)
         let retries = 0;
@@ -81,6 +103,15 @@ test.describe('KYC Load Limits', () => {
             }
         }
 
+        const bodyOverLimit = await safeParseBody(responseOverLimit);
+
+        await attachJsonResponse(testInfo, {
+            status: responseOverLimit.status(),
+            headers: responseOverLimit.headers(),
+            body: bodyOverLimit,
+            name: 'load-over-limit-response'
+        });
+
         console.log(`Attempted to load ${loadAmountOverLimit} (Single > Limit). Status: ${responseOverLimit.status()}`);
         expect(responseOverLimit.status()).not.toBe(200);
 
@@ -89,6 +120,14 @@ test.describe('KYC Load Limits', () => {
 
         // 2. Load 180,000 (Should succeed) - with retry logic for 500 errors
         const payload1 = buildCardLoadPayload(cardId, walletId, '180000');
+
+        await attachJsonRequest(testInfo, {
+            url: '/issuance/v1/card/load/via-account',
+            token: issuerToken,
+            payload: payload1,
+            name: 'load-180k-request'
+        });
+
         let retries1 = 0;
         let response1 = await cardLoadApi.loadCard(payload1, issuerToken);
 
@@ -99,20 +138,44 @@ test.describe('KYC Load Limits', () => {
             response1 = await cardLoadApi.loadCard(payload1, issuerToken);
         }
 
+        const body1 = await safeParseBody(response1);
+
+        await attachJsonResponse(testInfo, {
+            status: response1.status(),
+            headers: response1.headers(),
+            body: body1,
+            name: 'load-180k-response'
+        });
+
         expect(response1.status()).toBe(200);
         console.log('Loaded 180000 successfully.');
 
         // 3. Try to load 6,000 (Total 186,000 > 185,000) -> Should fail
         const loadAmount2 = '6000';
         const payload2 = buildCardLoadPayload(cardId, walletId, loadAmount2);
+
+        await attachJsonRequest(testInfo, {
+            url: '/issuance/v1/card/load/via-account',
+            token: issuerToken,
+            payload: payload2,
+            name: 'load-exceed-limit-request'
+        });
+
         const response2 = await cardLoadApi.loadCard(payload2, issuerToken);
+        const body2 = await safeParseBody(response2);
+
+        await attachJsonResponse(testInfo, {
+            status: response2.status(),
+            headers: response2.headers(),
+            body: body2,
+            name: 'load-exceed-limit-response'
+        });
 
         console.log(`Attempted to load ${loadAmount2} (Total > Limit). Status: ${response2.status()}`);
 
         // Expect failure (400 Bad Request or 422 Unprocessable Entity)
         expect(response2.status()).not.toBe(200);
 
-        const body2 = await safeParseBody(response2);
         console.log('Error response:', JSON.stringify(body2, null, 2));
 
         // Verify error message relates to limit (Optional, as backend might return generic error)
@@ -124,10 +187,10 @@ test.describe('KYC Load Limits', () => {
         }
     });
 
-    test('should enforce daily load count limit (Max 25)', async ({ request }) => {
+    test('should enforce daily load count limit (Max 25)', async ({ request }, testInfo) => {
         test.setTimeout(180000); // Increase timeout for 26 API calls
 
-        const cardId = await createCardholderAndGetId(request);
+        const cardId = await createCardholderAndGetId(request, testInfo);
         const walletId = CARD_PROGRAM_WALLET_ID ?? DEFAULT_WALLET_ID;
         const apiClient = new ApiClient(request);
         const cardLoadApi = new CardLoadApi(apiClient);
@@ -141,6 +204,13 @@ test.describe('KYC Load Limits', () => {
         const payload = buildCardLoadPayload(cardId, walletId, loadAmount);
 
         for (let i = 1; i <= 26; i++) {
+            await attachJsonRequest(testInfo, {
+                url: '/issuance/v1/card/load/via-account',
+                token: issuerToken,
+                payload,
+                name: `load-${i}-request`
+            });
+
             let response = await cardLoadApi.loadCard(payload, issuerToken);
 
             // Retry logic for the very first load if it fails with 500
@@ -155,9 +225,17 @@ test.describe('KYC Load Limits', () => {
                 }
             }
 
+            const body = await safeParseBody(response);
+
+            await attachJsonResponse(testInfo, {
+                status: response.status(),
+                headers: response.headers(),
+                body,
+                name: `load-${i}-response`
+            });
+
             if (i <= 25) {
                 if (response.status() !== 200) {
-                    const body = await safeParseBody(response);
                     console.error(`Load ${i} failed:`, body);
                 }
                 expect(response.status()).toBe(200);
@@ -178,6 +256,14 @@ test.describe('KYC Load Limits', () => {
 
         const cardDetails = await cardsApi.fetchCardDetails(cardId, adminToken);
         const body = await safeParseBody(cardDetails);
+
+        await attachJsonResponse(testInfo, {
+            status: cardDetails.status(),
+            headers: cardDetails.headers(),
+            body,
+            name: 'verify-balance-response'
+        });
+
         const actualBalance = Number((body as any).wallets?.prepaidBalance ?? 0);
 
         console.log(`Final Card Balance: ${actualBalance}`);

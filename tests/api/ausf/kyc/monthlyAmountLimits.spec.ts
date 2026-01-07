@@ -12,7 +12,7 @@ import { AtmPinHelper } from '../../../../utils/atmPinHelper';
 import { CardBackdateApi } from '../../../../apis/cardBackdate';
 import { buildCardholderPayload, buildCardLoadPayload } from '../cardholders/payloadBuilder';
 import { buildDemoTxnPayload } from '../transactions/payloadBuilder';
-import { safeParseBody } from '../../helpers/apiTestUtils';
+import { attachJsonRequest, attachJsonResponse, safeParseBody } from '../../helpers/apiTestUtils';
 import { ORG_ID, CARD_PROGRAM_WALLET_ID } from '../../../../constants/ausf/org.constants';
 import { DEFAULT_WALLET_ID } from '../../../../constants/ausf/defaults';
 
@@ -52,7 +52,7 @@ test.describe('AUSF Monthly Amount Limits', () => {
     /**
      * Helper function to create and setup a fresh card
      */
-    async function setupCard(request: any, needsAtmPin: boolean = false): Promise<{ cardId: string, mobile: string, walletId: string }> {
+    async function setupCard(request: any, testInfo: any, needsAtmPin: boolean = false): Promise<{ cardId: string, mobile: string, walletId: string }> {
         const apiClient = new ApiClient(request);
         const cardholderApi = new CardholderApi(apiClient);
         const cardFlagsApi = new CardFlagsApi(apiClient);
@@ -66,13 +66,26 @@ test.describe('AUSF Monthly Amount Limits', () => {
             if (retries > 0) {
                 console.log(`⚠️ Card creation failed (Attempt ${retries + 1}/3). Retrying in 5s...`);
                 await new Promise(resolve => setTimeout(resolve, 5000));
-                // Regenerate payload with new mobile to avoid conflicts
                 const newPayload = buildCardholderPayload(ORG_ID ?? undefined);
                 Object.assign(payload, newPayload);
             }
 
+            await attachJsonRequest(testInfo, {
+                url: '/issuance/v1/cardholders',
+                token: adminToken,
+                payload,
+                name: 'create-cardholder-request'
+            });
+
             const response = await cardholderApi.createCardholder(payload, adminToken);
             const body = await safeParseBody(response);
+
+            await attachJsonResponse(testInfo, {
+                status: response.status(),
+                headers: response.headers(),
+                body,
+                name: 'create-cardholder-response'
+            });
 
             cardId = (body as any).cardId ||
                 (body as any).cardholderId ||
@@ -93,7 +106,23 @@ test.describe('AUSF Monthly Amount Limits', () => {
         await new Promise(resolve => setTimeout(resolve, 10000));
 
         const flagsPayload = CardFlagsApi.buildEnableAllFlagsPayload(cardId);
+
+        await attachJsonRequest(testInfo, {
+            url: `/issuance/v1/cards/${cardId}/flags`,
+            token: adminToken,
+            payload: flagsPayload,
+            name: 'enable-flags-request'
+        });
+
         let flagsResponse = await cardFlagsApi.updateCardFlags(flagsPayload, adminToken);
+        const flagsBody = await safeParseBody(flagsResponse);
+
+        await attachJsonResponse(testInfo, {
+            status: flagsResponse.status(),
+            headers: flagsResponse.headers(),
+            body: flagsBody,
+            name: 'enable-flags-response'
+        });
 
         let flagRetries = 0;
         while (flagsResponse.status() !== 200 && flagRetries < 5) {
@@ -114,6 +143,14 @@ test.describe('AUSF Monthly Amount Limits', () => {
 
         const cardDetails = await cardsApi.fetchCardDetails(cardId, adminToken);
         const cardData = await safeParseBody(cardDetails);
+
+        await attachJsonResponse(testInfo, {
+            status: cardDetails.status(),
+            headers: cardDetails.headers(),
+            body: cardData,
+            name: 'card-details-response'
+        });
+
         const wallets = (cardData as any).wallets;
         const walletId = wallets?.walletId || wallets?.appBalances?.[0]?.walletId || CARD_PROGRAM_WALLET_ID || DEFAULT_WALLET_ID;
 
@@ -135,10 +172,10 @@ test.describe('AUSF Monthly Amount Limits', () => {
         return Number((cardData as any).wallets?.prepaidBalance ?? 0);
     }
 
-    test('Monthly Load Amount Limit: ₹5,00,000', async ({ request }) => {
+    test('Monthly Load Amount Limit: ₹5,00,000', async ({ request }, testInfo) => {
         test.setTimeout(900000); // 15 minutes
 
-        const { cardId, walletId } = await setupCard(request, false);
+        const { cardId, walletId } = await setupCard(request, testInfo, false);
         const apiClient = new ApiClient(request);
         const cardLoadApi = new CardLoadApi(apiClient);
         const demoTxnApi = new DemoTransactionApi(apiClient);
@@ -157,7 +194,24 @@ test.describe('AUSF Monthly Amount Limits', () => {
 
                 // Load ₹150K
                 const loadPayload = buildCardLoadPayload(cardId, walletId, LOAD_AMOUNT.toString());
+
+                await attachJsonRequest(testInfo, {
+                    url: '/issuance/v1/card/load/via-account',
+                    token: issuerToken,
+                    payload: loadPayload,
+                    name: `day-${day}-load-request`
+                });
+
                 const loadResponse = await cardLoadApi.loadCard(loadPayload, issuerToken);
+                const loadBody = await safeParseBody(loadResponse);
+
+                await attachJsonResponse(testInfo, {
+                    status: loadResponse.status(),
+                    headers: loadResponse.headers(),
+                    body: loadBody,
+                    name: `day-${day}-load-response`
+                });
+
                 console.log(`Load ₹${LOAD_AMOUNT.toLocaleString()}: Status ${loadResponse.status()}`);
                 expect([200, 201, 202]).toContain(loadResponse.status());
 
@@ -174,8 +228,23 @@ test.describe('AUSF Monthly Amount Limits', () => {
 
                     for (let i = 0; i < numTxns; i++) {
                         const txnPayload = buildDemoTxnPayload(cardId, 'ECOM', ECOM_AMOUNT_PER_TXN.toString());
+
+                        await attachJsonRequest(testInfo, {
+                            url: '/issuance/v1/demoTxn',
+                            token: adminToken,
+                            payload: txnPayload,
+                            name: `day-${day}-ecom-${i + 1}-request`
+                        });
+
                         const txnResponse = await demoTxnApi.performTransaction(txnPayload, adminToken);
                         const txnBody = await safeParseBody(txnResponse);
+
+                        await attachJsonResponse(testInfo, {
+                            status: txnResponse.status(),
+                            headers: txnResponse.headers(),
+                            body: txnBody,
+                            name: `day-${day}-ecom-${i + 1}-response`
+                        });
 
                         console.log(`  ECOM ${i + 1}/${numTxns}: Status ${txnResponse.status()}, RC: ${txnBody?.rc}, TxnId: ${txnBody?.txnId || 'N/A'}`);
 
@@ -211,7 +280,24 @@ test.describe('AUSF Monthly Amount Limits', () => {
             console.log(`Loading ₹${finalLoadAmount.toLocaleString()} to reach ₹500K limit...`);
 
             const loadPayload = buildCardLoadPayload(cardId, walletId, finalLoadAmount.toString());
+
+            await attachJsonRequest(testInfo, {
+                url: '/issuance/v1/card/load/via-account',
+                token: issuerToken,
+                payload: loadPayload,
+                name: 'day-4-load-request'
+            });
+
             const loadResponse = await cardLoadApi.loadCard(loadPayload, issuerToken);
+            const loadBody = await safeParseBody(loadResponse);
+
+            await attachJsonResponse(testInfo, {
+                status: loadResponse.status(),
+                headers: loadResponse.headers(),
+                body: loadBody,
+                name: 'day-4-load-response'
+            });
+
             console.log(`Load ₹${finalLoadAmount.toLocaleString()}: Status ${loadResponse.status()}`);
             expect([200, 201, 202]).toContain(loadResponse.status());
 
@@ -227,8 +313,23 @@ test.describe('AUSF Monthly Amount Limits', () => {
             // Now verify that any additional load fails (₹500K limit reached)
             console.log(`\nAttempting to load ₹1 more (should fail - monthly limit reached)...`);
             const overLimitPayload = buildCardLoadPayload(cardId, walletId, '1');
+
+            await attachJsonRequest(testInfo, {
+                url: '/issuance/v1/card/load/via-account',
+                token: issuerToken,
+                payload: overLimitPayload,
+                name: 'over-limit-load-request'
+            });
+
             const overLimitResponse = await cardLoadApi.loadCard(overLimitPayload, issuerToken);
             const overLimitBody = await safeParseBody(overLimitResponse);
+
+            await attachJsonResponse(testInfo, {
+                status: overLimitResponse.status(),
+                headers: overLimitResponse.headers(),
+                body: overLimitBody,
+                name: 'over-limit-load-response'
+            });
 
             console.log(`Status: ${overLimitResponse.status()}`);
             console.log(`Response:`, JSON.stringify(overLimitBody, null, 2));
@@ -239,10 +340,10 @@ test.describe('AUSF Monthly Amount Limits', () => {
         });
     });
 
-    test('Monthly POS Transaction Amount Limit: ₹5,00,000', async ({ request }) => {
+    test('Monthly POS Transaction Amount Limit: ₹5,00,000', async ({ request }, testInfo) => {
         test.setTimeout(600000); // 10 minutes
 
-        const { cardId, walletId } = await setupCard(request, true);
+        const { cardId, walletId } = await setupCard(request, testInfo, true);
         const apiClient = new ApiClient(request);
         const cardLoadApi = new CardLoadApi(apiClient);
         const demoTxnApi = new DemoTransactionApi(apiClient);
@@ -262,23 +363,54 @@ test.describe('AUSF Monthly Amount Limits', () => {
 
                 // 1. Load ₹100K
                 const loadPayload = buildCardLoadPayload(cardId, walletId, BATCH_LOAD_AMOUNT.toString());
+
+                await attachJsonRequest(testInfo, {
+                    url: '/issuance/v1/card/load/via-account',
+                    token: issuerToken,
+                    payload: loadPayload,
+                    name: `batch-${batch}-load-request`
+                });
+
                 const loadResponse = await cardLoadApi.loadCard(loadPayload, issuerToken);
+                const loadBody = await safeParseBody(loadResponse);
+
+                await attachJsonResponse(testInfo, {
+                    status: loadResponse.status(),
+                    headers: loadResponse.headers(),
+                    body: loadBody,
+                    name: `batch-${batch}-load-response`
+                });
+
                 console.log(`  Loaded ₹${BATCH_LOAD_AMOUNT.toLocaleString()}: Status ${loadResponse.status()}`);
 
                 // 2. Backdate load to previous month IMMEDIATELY to clear monthly load limit
-                // We use 30 days * 24 hours
                 const loadBackdatePayload = CardBackdateApi.buildBackdatePayload(24 * 30, `Batch ${batch} Load Backdate`);
                 await cardBackdateApi.backdateCardLoadEntries(cardId, loadBackdatePayload, adminToken);
                 console.log(`  Backdated load to previous month`);
 
-                // 3. Wait for balance update (Fixed delay, skipping check as requested)
+                // 3. Wait for balance update (Fixed delay)
                 await new Promise(resolve => setTimeout(resolve, 5000));
 
                 // 4. Perform 2 Transactions
                 for (let i = 0; i < TXNS_PER_BATCH; i++) {
                     const txnPayload = buildDemoTxnPayload(cardId, 'POS', POS_AMOUNT_PER_TXN.toString());
+
+                    await attachJsonRequest(testInfo, {
+                        url: '/issuance/v1/demoTxn',
+                        token: adminToken,
+                        payload: txnPayload,
+                        name: `batch-${batch}-pos-${i + 1}-request`
+                    });
+
                     const txnResponse = await demoTxnApi.performTransaction(txnPayload, adminToken);
                     const txnBody = await safeParseBody(txnResponse);
+
+                    await attachJsonResponse(testInfo, {
+                        status: txnResponse.status(),
+                        headers: txnResponse.headers(),
+                        body: txnBody,
+                        name: `batch-${batch}-pos-${i + 1}-response`
+                    });
 
                     console.log(`  POS ${i + 1}/${TXNS_PER_BATCH}: Status ${txnResponse.status()}, RC: ${txnBody?.rc}, TxnId: ${txnBody?.txnId || 'N/A'}`);
 
@@ -286,7 +418,6 @@ test.describe('AUSF Monthly Amount Limits', () => {
                         totalMonthlyTxnAmount += POS_AMOUNT_PER_TXN;
                         if (txnBody?.txnId) {
                             // Backdate transaction to yesterday to bypass daily limit but keep in current month
-                            // 24 hours ago
                             const backdatePayload = CardBackdateApi.buildBackdatePayload(24, `Batch ${batch} POS Backdate ${i}`);
                             await cardBackdateApi.backdateCardTransaction(cardId, txnBody.txnId, backdatePayload, adminToken);
                         }
@@ -306,7 +437,24 @@ test.describe('AUSF Monthly Amount Limits', () => {
             // 1. Load ₹50K for verification
             const verificationLoad = 50000;
             const loadPayload = buildCardLoadPayload(cardId, walletId, verificationLoad.toString());
+
+            await attachJsonRequest(testInfo, {
+                url: '/issuance/v1/card/load/via-account',
+                token: issuerToken,
+                payload: loadPayload,
+                name: 'verification-load-request'
+            });
+
             const loadResponse = await cardLoadApi.loadCard(loadPayload, issuerToken);
+            const loadBody = await safeParseBody(loadResponse);
+
+            await attachJsonResponse(testInfo, {
+                status: loadResponse.status(),
+                headers: loadResponse.headers(),
+                body: loadBody,
+                name: 'verification-load-response'
+            });
+
             console.log(`  Verification Load ₹${verificationLoad.toLocaleString()}: Status ${loadResponse.status()}`);
 
             // 2. Backdate load to previous month
@@ -318,8 +466,23 @@ test.describe('AUSF Monthly Amount Limits', () => {
 
             // 4. Perform Transaction
             const txnPayload = buildDemoTxnPayload(cardId, 'POS', POS_AMOUNT_PER_TXN.toString());
+
+            await attachJsonRequest(testInfo, {
+                url: '/issuance/v1/demoTxn',
+                token: adminToken,
+                payload: txnPayload,
+                name: 'limit-verification-txn-request'
+            });
+
             const txnResponse = await demoTxnApi.performTransaction(txnPayload, adminToken);
             const txnBody = await safeParseBody(txnResponse);
+
+            await attachJsonResponse(testInfo, {
+                status: txnResponse.status(),
+                headers: txnResponse.headers(),
+                body: txnBody,
+                name: 'limit-verification-txn-response'
+            });
 
             console.log(`Status: ${txnResponse.status()}`);
             console.log(`Response:`, JSON.stringify(txnBody, null, 2));
@@ -330,10 +493,10 @@ test.describe('AUSF Monthly Amount Limits', () => {
         });
     });
 
-    test('Monthly ATM Transaction Amount Limit: ₹5,00,000', async ({ request }) => {
+    test('Monthly ATM Transaction Amount Limit: ₹5,00,000', async ({ request }, testInfo) => {
         test.setTimeout(600000); // 10 minutes
 
-        const { cardId, walletId } = await setupCard(request, true);
+        const { cardId, walletId } = await setupCard(request, testInfo, true);
         const apiClient = new ApiClient(request);
         const cardLoadApi = new CardLoadApi(apiClient);
         const demoTxnApi = new DemoTransactionApi(apiClient);
@@ -345,7 +508,24 @@ test.describe('AUSF Monthly Amount Limits', () => {
         // Backdate card activation to bypass ATM cooling period
         console.log('Backdating card activation to bypass cooling period...');
         const backdatePayload = CardBackdateApi.buildBackdatePayload(24, 'ATM Cooling Period Bypass');
-        await cardBackdateApi.backdateCard(cardId, backdatePayload, adminToken);
+
+        await attachJsonRequest(testInfo, {
+            url: `/issuance/v1/cards/${cardId}/date`,
+            token: adminToken,
+            payload: backdatePayload,
+            name: 'backdate-card-request'
+        });
+
+        const backdateResponse = await cardBackdateApi.backdateCard(cardId, backdatePayload, adminToken);
+        const backdateBody = await safeParseBody(backdateResponse);
+
+        await attachJsonResponse(testInfo, {
+            status: backdateResponse.status(),
+            headers: backdateResponse.headers(),
+            body: backdateBody,
+            name: 'backdate-card-response'
+        });
+
         await new Promise(resolve => setTimeout(resolve, 2000));
 
         let totalMonthlyTxnAmount = 0;
@@ -359,7 +539,24 @@ test.describe('AUSF Monthly Amount Limits', () => {
 
                 // 1. Load ₹100K
                 const loadPayload = buildCardLoadPayload(cardId, walletId, BATCH_LOAD_AMOUNT.toString());
+
+                await attachJsonRequest(testInfo, {
+                    url: '/issuance/v1/card/load/via-account',
+                    token: issuerToken,
+                    payload: loadPayload,
+                    name: `batch-${batch}-load-request`
+                });
+
                 const loadResponse = await cardLoadApi.loadCard(loadPayload, issuerToken);
+                const loadBody = await safeParseBody(loadResponse);
+
+                await attachJsonResponse(testInfo, {
+                    status: loadResponse.status(),
+                    headers: loadResponse.headers(),
+                    body: loadBody,
+                    name: `batch-${batch}-load-response`
+                });
+
                 console.log(`  Loaded ₹${BATCH_LOAD_AMOUNT.toLocaleString()}: Status ${loadResponse.status()}`);
 
                 // 2. Backdate load to previous month IMMEDIATELY to clear monthly load limit
@@ -373,8 +570,23 @@ test.describe('AUSF Monthly Amount Limits', () => {
                 // 4. Perform 2 Transactions
                 for (let i = 0; i < TXNS_PER_BATCH; i++) {
                     const txnPayload = buildDemoTxnPayload(cardId, 'ATM', ATM_AMOUNT_PER_TXN.toString());
+
+                    await attachJsonRequest(testInfo, {
+                        url: '/issuance/v1/demoTxn',
+                        token: adminToken,
+                        payload: txnPayload,
+                        name: `batch-${batch}-atm-${i + 1}-request`
+                    });
+
                     const txnResponse = await demoTxnApi.performTransaction(txnPayload, adminToken);
                     const txnBody = await safeParseBody(txnResponse);
+
+                    await attachJsonResponse(testInfo, {
+                        status: txnResponse.status(),
+                        headers: txnResponse.headers(),
+                        body: txnBody,
+                        name: `batch-${batch}-atm-${i + 1}-response`
+                    });
 
                     console.log(`  ATM ${i + 1}/${TXNS_PER_BATCH}: Status ${txnResponse.status()}, RC: ${txnBody?.rc}, TxnId: ${txnBody?.txnId || 'N/A'}`);
 
@@ -401,7 +613,24 @@ test.describe('AUSF Monthly Amount Limits', () => {
             // 1. Load ₹50K for verification
             const verificationLoad = 50000;
             const loadPayload = buildCardLoadPayload(cardId, walletId, verificationLoad.toString());
+
+            await attachJsonRequest(testInfo, {
+                url: '/issuance/v1/card/load/via-account',
+                token: issuerToken,
+                payload: loadPayload,
+                name: 'verification-load-request'
+            });
+
             const loadResponse = await cardLoadApi.loadCard(loadPayload, issuerToken);
+            const loadBody = await safeParseBody(loadResponse);
+
+            await attachJsonResponse(testInfo, {
+                status: loadResponse.status(),
+                headers: loadResponse.headers(),
+                body: loadBody,
+                name: 'verification-load-response'
+            });
+
             console.log(`  Verification Load ₹${verificationLoad.toLocaleString()}: Status ${loadResponse.status()}`);
 
             // 2. Backdate load to previous month
@@ -413,8 +642,23 @@ test.describe('AUSF Monthly Amount Limits', () => {
 
             // 4. Perform Transaction
             const txnPayload = buildDemoTxnPayload(cardId, 'ATM', ATM_AMOUNT_PER_TXN.toString());
+
+            await attachJsonRequest(testInfo, {
+                url: '/issuance/v1/demoTxn',
+                token: adminToken,
+                payload: txnPayload,
+                name: 'limit-verification-txn-request'
+            });
+
             const txnResponse = await demoTxnApi.performTransaction(txnPayload, adminToken);
             const txnBody = await safeParseBody(txnResponse);
+
+            await attachJsonResponse(testInfo, {
+                status: txnResponse.status(),
+                headers: txnResponse.headers(),
+                body: txnBody,
+                name: 'limit-verification-txn-response'
+            });
 
             console.log(`Status: ${txnResponse.status()}`);
             console.log(`Response:`, JSON.stringify(txnBody, null, 2));
@@ -425,10 +669,10 @@ test.describe('AUSF Monthly Amount Limits', () => {
         });
     });
 
-    test('Monthly ECOM Transaction Amount Limit: ₹5,00,000', async ({ request }) => {
+    test('Monthly ECOM Transaction Amount Limit: ₹5,00,000', async ({ request }, testInfo) => {
         test.setTimeout(600000); // 10 minutes
 
-        const { cardId, walletId } = await setupCard(request, false);
+        const { cardId, walletId } = await setupCard(request, testInfo, false);
         const apiClient = new ApiClient(request);
         const cardLoadApi = new CardLoadApi(apiClient);
         const demoTxnApi = new DemoTransactionApi(apiClient);
@@ -448,7 +692,24 @@ test.describe('AUSF Monthly Amount Limits', () => {
 
                 // 1. Load ₹100K
                 const loadPayload = buildCardLoadPayload(cardId, walletId, BATCH_LOAD_AMOUNT.toString());
+
+                await attachJsonRequest(testInfo, {
+                    url: '/issuance/v1/card/load/via-account',
+                    token: issuerToken,
+                    payload: loadPayload,
+                    name: `batch-${batch}-load-request`
+                });
+
                 const loadResponse = await cardLoadApi.loadCard(loadPayload, issuerToken);
+                const loadBody = await safeParseBody(loadResponse);
+
+                await attachJsonResponse(testInfo, {
+                    status: loadResponse.status(),
+                    headers: loadResponse.headers(),
+                    body: loadBody,
+                    name: `batch-${batch}-load-response`
+                });
+
                 console.log(`  Loaded ₹${BATCH_LOAD_AMOUNT.toLocaleString()}: Status ${loadResponse.status()}`);
 
                 // 2. Backdate load to previous month IMMEDIATELY to clear monthly load limit
@@ -462,8 +723,23 @@ test.describe('AUSF Monthly Amount Limits', () => {
                 // 4. Perform 2 Transactions
                 for (let i = 0; i < TXNS_PER_BATCH; i++) {
                     const txnPayload = buildDemoTxnPayload(cardId, 'ECOM', ECOM_AMOUNT_PER_TXN.toString());
+
+                    await attachJsonRequest(testInfo, {
+                        url: '/issuance/v1/demoTxn',
+                        token: adminToken,
+                        payload: txnPayload,
+                        name: `batch-${batch}-ecom-${i + 1}-request`
+                    });
+
                     const txnResponse = await demoTxnApi.performTransaction(txnPayload, adminToken);
                     const txnBody = await safeParseBody(txnResponse);
+
+                    await attachJsonResponse(testInfo, {
+                        status: txnResponse.status(),
+                        headers: txnResponse.headers(),
+                        body: txnBody,
+                        name: `batch-${batch}-ecom-${i + 1}-response`
+                    });
 
                     console.log(`  ECOM ${i + 1}/${TXNS_PER_BATCH}: Status ${txnResponse.status()}, RC: ${txnBody?.rc}, TxnId: ${txnBody?.txnId || 'N/A'}`);
 
@@ -490,7 +766,24 @@ test.describe('AUSF Monthly Amount Limits', () => {
             // 1. Load ₹50K for verification
             const verificationLoad = 50000;
             const loadPayload = buildCardLoadPayload(cardId, walletId, verificationLoad.toString());
+
+            await attachJsonRequest(testInfo, {
+                url: '/issuance/v1/card/load/via-account',
+                token: issuerToken,
+                payload: loadPayload,
+                name: 'verification-load-request'
+            });
+
             const loadResponse = await cardLoadApi.loadCard(loadPayload, issuerToken);
+            const loadBody = await safeParseBody(loadResponse);
+
+            await attachJsonResponse(testInfo, {
+                status: loadResponse.status(),
+                headers: loadResponse.headers(),
+                body: loadBody,
+                name: 'verification-load-response'
+            });
+
             console.log(`  Verification Load ₹${verificationLoad.toLocaleString()}: Status ${loadResponse.status()}`);
 
             // 2. Backdate load to previous month
@@ -502,8 +795,23 @@ test.describe('AUSF Monthly Amount Limits', () => {
 
             // 4. Perform Transaction
             const txnPayload = buildDemoTxnPayload(cardId, 'ECOM', ECOM_AMOUNT_PER_TXN.toString());
+
+            await attachJsonRequest(testInfo, {
+                url: '/issuance/v1/demoTxn',
+                token: adminToken,
+                payload: txnPayload,
+                name: 'limit-verification-txn-request'
+            });
+
             const txnResponse = await demoTxnApi.performTransaction(txnPayload, adminToken);
             const txnBody = await safeParseBody(txnResponse);
+
+            await attachJsonResponse(testInfo, {
+                status: txnResponse.status(),
+                headers: txnResponse.headers(),
+                body: txnBody,
+                name: 'limit-verification-txn-response'
+            });
 
             console.log(`Status: ${txnResponse.status()}`);
             console.log(`Response:`, JSON.stringify(txnBody, null, 2));
@@ -514,10 +822,10 @@ test.describe('AUSF Monthly Amount Limits', () => {
         });
     });
 
-    test('Monthly TAP Transaction Amount Limit: ₹1,50,000', async ({ request }) => {
+    test('Monthly TAP Transaction Amount Limit: ₹1,50,000', async ({ request }, testInfo) => {
         test.setTimeout(600000); // 10 minutes
 
-        const { cardId, walletId } = await setupCard(request, true);
+        const { cardId, walletId } = await setupCard(request, testInfo, true);
         const apiClient = new ApiClient(request);
         const cardLoadApi = new CardLoadApi(apiClient);
         const demoTxnApi = new DemoTransactionApi(apiClient);
@@ -528,7 +836,24 @@ test.describe('AUSF Monthly Amount Limits', () => {
 
         const initialLoad = 150000;
         const loadPayload = buildCardLoadPayload(cardId, walletId, initialLoad.toString());
-        await cardLoadApi.loadCard(loadPayload, issuerToken);
+
+        await attachJsonRequest(testInfo, {
+            url: '/issuance/v1/card/load/via-account',
+            token: issuerToken,
+            payload: loadPayload,
+            name: 'initial-load-request'
+        });
+
+        const initialLoadResponse = await cardLoadApi.loadCard(loadPayload, issuerToken);
+        const initialLoadBody = await safeParseBody(initialLoadResponse);
+
+        await attachJsonResponse(testInfo, {
+            status: initialLoadResponse.status(),
+            headers: initialLoadResponse.headers(),
+            body: initialLoadBody,
+            name: 'initial-load-response'
+        });
+
         await new Promise(resolve => setTimeout(resolve, 3000));
         console.log(`✅ Loaded ₹${initialLoad.toLocaleString()} initially`);
 
@@ -552,7 +877,24 @@ test.describe('AUSF Monthly Amount Limits', () => {
 
                     if (reloadAmount > 0) {
                         const reloadPayload = buildCardLoadPayload(cardId, walletId, reloadAmount.toString());
-                        await cardLoadApi.loadCard(reloadPayload, issuerToken);
+
+                        await attachJsonRequest(testInfo, {
+                            url: '/issuance/v1/card/load/via-account',
+                            token: issuerToken,
+                            payload: reloadPayload,
+                            name: `batch-${batch}-reload-request`
+                        });
+
+                        const reloadResponse = await cardLoadApi.loadCard(reloadPayload, issuerToken);
+                        const reloadBody = await safeParseBody(reloadResponse);
+
+                        await attachJsonResponse(testInfo, {
+                            status: reloadResponse.status(),
+                            headers: reloadResponse.headers(),
+                            body: reloadBody,
+                            name: `batch-${batch}-reload-response`
+                        });
+
                         await new Promise(resolve => setTimeout(resolve, 2000));
 
                         console.log(`  Loaded ₹${reloadAmount.toLocaleString()} (for 15 txns + 1 verification txn)`);
@@ -622,9 +964,25 @@ test.describe('AUSF Monthly Amount Limits', () => {
                             if (retries === 30) console.log(`⚠️ Balance check timed out after 60s. Proceeding anyway...`);
                         }
                     }
+
                     const txnPayload = buildDemoTxnPayload(cardId, 'TAP', TAP_AMOUNT_PER_TXN.toString());
+
+                    await attachJsonRequest(testInfo, {
+                        url: '/issuance/v1/demoTxn',
+                        token: adminToken,
+                        payload: txnPayload,
+                        name: `batch-${batch}-tap-${i + 1}-request`
+                    });
+
                     const txnResponse = await demoTxnApi.performTransaction(txnPayload, adminToken);
                     const txnBody = await safeParseBody(txnResponse);
+
+                    await attachJsonResponse(testInfo, {
+                        status: txnResponse.status(),
+                        headers: txnResponse.headers(),
+                        body: txnBody,
+                        name: `batch-${batch}-tap-${i + 1}-response`
+                    });
 
                     console.log(`  TAP ${i + 1}/${txnsInBatch}: Status ${txnResponse.status()}, RC: ${txnBody?.rc}, TxnId: ${txnBody?.txnId || 'N/A'}`);
 
@@ -657,8 +1015,23 @@ test.describe('AUSF Monthly Amount Limits', () => {
             if (balance < TAP_AMOUNT_PER_TXN) {
                 const reloadAmount = Math.min(WALLET_LIMIT - balance, TAP_AMOUNT_PER_TXN);
                 const reloadPayload = buildCardLoadPayload(cardId, walletId, reloadAmount.toString());
+
+                await attachJsonRequest(testInfo, {
+                    url: '/issuance/v1/card/load/via-account',
+                    token: issuerToken,
+                    payload: reloadPayload,
+                    name: 'verification-reload-request'
+                });
+
                 const loadResponse = await cardLoadApi.loadCard(reloadPayload, issuerToken);
                 const loadBody = await safeParseBody(loadResponse);
+
+                await attachJsonResponse(testInfo, {
+                    status: loadResponse.status(),
+                    headers: loadResponse.headers(),
+                    body: loadBody,
+                    name: 'verification-reload-response'
+                });
 
                 console.log(`  Load Response - Status: ${loadResponse.status()}, Body:`, JSON.stringify(loadBody, null, 2));
                 await new Promise(resolve => setTimeout(resolve, 2000));
@@ -683,9 +1056,25 @@ test.describe('AUSF Monthly Amount Limits', () => {
                 }
                 if (retries === 20) console.log(`  ⚠️ Balance check timed out. Current balance: ₹${(await getCardBalance(request, cardId)).toLocaleString()}`);
             }
+
             const limitTxnPayload = buildDemoTxnPayload(cardId, 'TAP', TAP_AMOUNT_PER_TXN.toString());
+
+            await attachJsonRequest(testInfo, {
+                url: '/issuance/v1/demoTxn',
+                token: adminToken,
+                payload: limitTxnPayload,
+                name: 'limit-verification-txn-request'
+            });
+
             const limitTxnResponse = await demoTxnApi.performTransaction(limitTxnPayload, adminToken);
             const limitTxnBody = await safeParseBody(limitTxnResponse);
+
+            await attachJsonResponse(testInfo, {
+                status: limitTxnResponse.status(),
+                headers: limitTxnResponse.headers(),
+                body: limitTxnBody,
+                name: 'limit-verification-txn-response'
+            });
 
             console.log(`Status: ${limitTxnResponse.status()}`);
             console.log(`Response:`, JSON.stringify(limitTxnBody, null, 2));

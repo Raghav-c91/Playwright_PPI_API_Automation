@@ -6,6 +6,8 @@ interface DefaultValues {
     DEFAULT_ORG_ID: string;
     DEFAULT_CARD_PROGRAM_ID: string;
     DEFAULT_WALLET_ID: string;
+    DEFAULT_NO_KYC_NCMC_CARD_PROGRAM_ID?: string;
+    DEFAULT_NO_KYC_NCMC_WALLET_ID?: string;
     MIN_KYC_CARD_ID?: string;
     FULL_KYC_CARD_ID?: string;
 }

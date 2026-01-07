@@ -25,6 +25,13 @@ export const IOB_PROGRAM_IDS = {
 export const IOB_ISSUER_LOGIN_MOBILE = '919000100003';
 export const IOB_ISSUER_LOGIN_OTP = '111111';
 
+// JUNIO
+export const JUNIO_ISSUER_CODE = 'JUNIO';
+export const JUNIO_ISSUER_LOGIN_MOBILE = '919000100004';
+export const JUNIO_ISSUER_LOGIN_OTP = '111111';
+export const JUNIO_ISSUER_PROGRAM_ID = '251219152503290ID1ISP5432453';
+
+
 // NCMC Wallet Configuration
 export const AUSF_ENABLE_NCMC_WALLET = false;
 export const AUSF_ONLY_NCMC = false;
@@ -45,5 +52,9 @@ export const ISSUER_LOGIN_CREDENTIALS = {
     IOB: {
         mobile: IOB_ISSUER_LOGIN_MOBILE,
         otp: IOB_ISSUER_LOGIN_OTP,
+    },
+    JUNIO: {
+        mobile: JUNIO_ISSUER_LOGIN_MOBILE,
+        otp: JUNIO_ISSUER_LOGIN_OTP,
     },
 } as const;

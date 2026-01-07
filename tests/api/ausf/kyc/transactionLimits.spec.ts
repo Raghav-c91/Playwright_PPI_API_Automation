@@ -12,7 +12,7 @@ import { AtmPinHelper } from '../../../../utils/atmPinHelper';
 import { CardBackdateApi } from '../../../../apis/cardBackdate';
 import { buildCardholderPayload, buildCardLoadPayload } from '../cardholders/payloadBuilder';
 import { buildDemoTxnPayload } from '../transactions/payloadBuilder';
-import { safeParseBody } from '../../helpers/apiTestUtils';
+import { attachJsonRequest, attachJsonResponse, safeParseBody } from '../../helpers/apiTestUtils';
 import { ORG_ID, CARD_PROGRAM_WALLET_ID } from '../../../../constants/ausf/org.constants';
 import { DEFAULT_WALLET_ID } from '../../../../constants/ausf/defaults';
 
@@ -36,7 +36,7 @@ test.describe('KYC Transaction Limits', () => {
     issuerToken = issuerDetails.token;
   });
 
-  async function setupCard(request: any): Promise<{ cardId: string, mobile: string, walletId: string }> {
+  async function setupCard(request: any, testInfo: any): Promise<{ cardId: string, mobile: string, walletId: string }> {
     const apiClient = new ApiClient(request);
     const cardholderApi = new CardholderApi(apiClient);
     const cardFlagsApi = new CardFlagsApi(apiClient);
@@ -46,9 +46,25 @@ test.describe('KYC Transaction Limits', () => {
 
     // 1. Create Cardholder
     const payload = buildCardholderPayload(ORG_ID ?? undefined);
+
+    await attachJsonRequest(testInfo, {
+      url: '/issuance/v1/cardholders',
+      token: adminToken,
+      payload,
+      name: 'create-cardholder-request'
+    });
+
     const response = await cardholderApi.createCardholder(payload, adminToken);
-    expect(response.status()).toBe(200);
     const body = await safeParseBody(response);
+
+    await attachJsonResponse(testInfo, {
+      status: response.status(),
+      headers: response.headers(),
+      body,
+      name: 'create-cardholder-response'
+    });
+
+    expect(response.status()).toBe(200);
 
     // Try multiple fields to extract cardId
     const cardId = (body as any).cardId ||
@@ -69,7 +85,23 @@ test.describe('KYC Transaction Limits', () => {
 
     // 2. Enable all card flags
     const flagsPayload = CardFlagsApi.buildEnableAllFlagsPayload(cardId);
-    await cardFlagsApi.updateCardFlags(flagsPayload, adminToken);
+
+    await attachJsonRequest(testInfo, {
+      url: `/issuance/v1/cards/${cardId}/flags`,
+      token: adminToken,
+      payload: flagsPayload,
+      name: 'enable-flags-request'
+    });
+
+    const flagsResponse = await cardFlagsApi.updateCardFlags(flagsPayload, adminToken);
+    const flagsBody = await safeParseBody(flagsResponse);
+
+    await attachJsonResponse(testInfo, {
+      status: flagsResponse.status(),
+      headers: flagsResponse.headers(),
+      body: flagsBody,
+      name: 'enable-flags-response'
+    });
 
     // 3. Set ATM PIN via UI
     await atmPinHelper.setAtmPin(mobile, '111111', '111111');
@@ -77,6 +109,14 @@ test.describe('KYC Transaction Limits', () => {
     // 4. Get wallet ID
     const cardDetails = await cardsApi.fetchCardDetails(cardId, adminToken);
     const cardData = await safeParseBody(cardDetails);
+
+    await attachJsonResponse(testInfo, {
+      status: cardDetails.status(),
+      headers: cardDetails.headers(),
+      body: cardData,
+      name: 'card-details-response'
+    });
+
     const wallets = (cardData as any).wallets;
     const walletId = wallets?.walletId || wallets?.appBalances?.[0]?.walletId || CARD_PROGRAM_WALLET_ID || DEFAULT_WALLET_ID;
 
@@ -86,7 +126,24 @@ test.describe('KYC Transaction Limits', () => {
 
     // 5. Load initial balance
     const loadPayload = buildCardLoadPayload(cardId, walletId, TOTAL_LOAD_AMOUNT.toString());
-    await cardLoadApi.loadCard(loadPayload, issuerToken);
+
+    await attachJsonRequest(testInfo, {
+      url: '/issuance/v1/card/load/via-account',
+      token: issuerToken,
+      payload: loadPayload,
+      name: 'load-card-request'
+    });
+
+    const loadResponse = await cardLoadApi.loadCard(loadPayload, issuerToken);
+    const loadBody = await safeParseBody(loadResponse);
+
+    await attachJsonResponse(testInfo, {
+      status: loadResponse.status(),
+      headers: loadResponse.headers(),
+      body: loadBody,
+      name: 'load-card-response'
+    });
+
     await new Promise(resolve => setTimeout(resolve, 3000));
 
     console.log(`Loaded ${TOTAL_LOAD_AMOUNT} to card ${cardId}`);
@@ -94,9 +151,9 @@ test.describe('KYC Transaction Limits', () => {
     return { cardId, mobile, walletId };
   }
 
-  test('should enforce daily ECOM transaction count (26 transactions, 25 limit)', async ({ request }) => {
+  test('should enforce daily ECOM transaction count (26 transactions, 25 limit)', async ({ request }, testInfo) => {
     test.setTimeout(180000);
-    const { cardId } = await setupCard(request);
+    const { cardId } = await setupCard(request, testInfo);
     const apiClient = new ApiClient(request);
     const demoTransactionApi = new DemoTransactionApi(apiClient);
     const cardsApi = new CardsApi(apiClient);
@@ -120,7 +177,28 @@ test.describe('KYC Transaction Limits', () => {
         await new Promise(resolve => setTimeout(resolve, 500));
       }
 
+      // Attach first, last, and 26th transactions
+      if (i === 0 || i === 24 || i === 25) {
+        await attachJsonRequest(testInfo, {
+          url: '/issuance/v1/demoTxn',
+          token: adminToken,
+          payload: txnPayload,
+          name: `ecom-txn-${i + 1}-request`
+        });
+      }
+
       const response = await demoTransactionApi.performTransaction(txnPayload, adminToken);
+      const txnBody = await safeParseBody(response);
+
+      if (i === 0 || i === 24 || i === 25) {
+        await attachJsonResponse(testInfo, {
+          status: response.status(),
+          headers: response.headers(),
+          body: txnBody,
+          name: `ecom-txn-${i + 1}-response`
+        });
+      }
+
       if (response.status() === 200) {
         successCount++;
       }
@@ -132,6 +210,14 @@ test.describe('KYC Transaction Limits', () => {
     await new Promise(resolve => setTimeout(resolve, 3000));
     cardDetails = await cardsApi.fetchCardDetails(cardId, adminToken);
     cardBody = await safeParseBody(cardDetails);
+
+    await attachJsonResponse(testInfo, {
+      status: cardDetails.status(),
+      headers: cardDetails.headers(),
+      body: cardBody,
+      name: 'final-balance-response'
+    });
+
     const finalBalance = Number((cardBody as any).wallets?.prepaidBalance ?? 0);
 
     const actualReduction = initialBalance - finalBalance;
@@ -147,9 +233,9 @@ test.describe('KYC Transaction Limits', () => {
     }
   });
 
-  test('should enforce daily POS transaction count (26 transactions, 25 limit)', async ({ request }) => {
+  test('should enforce daily POS transaction count (26 transactions, 25 limit)', async ({ request }, testInfo) => {
     test.setTimeout(180000);
-    const { cardId } = await setupCard(request);
+    const { cardId } = await setupCard(request, testInfo);
     const apiClient = new ApiClient(request);
     const demoTransactionApi = new DemoTransactionApi(apiClient);
     const cardsApi = new CardsApi(apiClient);
@@ -173,7 +259,28 @@ test.describe('KYC Transaction Limits', () => {
         await new Promise(resolve => setTimeout(resolve, 500));
       }
 
+      // Attach first, last, and 26th transactions
+      if (i === 0 || i === 24 || i === 25) {
+        await attachJsonRequest(testInfo, {
+          url: '/issuance/v1/demoTxn',
+          token: adminToken,
+          payload: txnPayload,
+          name: `pos-txn-${i + 1}-request`
+        });
+      }
+
       const response = await demoTransactionApi.performTransaction(txnPayload, adminToken);
+      const txnBody = await safeParseBody(response);
+
+      if (i === 0 || i === 24 || i === 25) {
+        await attachJsonResponse(testInfo, {
+          status: response.status(),
+          headers: response.headers(),
+          body: txnBody,
+          name: `pos-txn-${i + 1}-response`
+        });
+      }
+
       if (response.status() === 200) {
         successCount++;
       }
@@ -185,6 +292,14 @@ test.describe('KYC Transaction Limits', () => {
     await new Promise(resolve => setTimeout(resolve, 3000));
     cardDetails = await cardsApi.fetchCardDetails(cardId, adminToken);
     cardBody = await safeParseBody(cardDetails);
+
+    await attachJsonResponse(testInfo, {
+      status: cardDetails.status(),
+      headers: cardDetails.headers(),
+      body: cardBody,
+      name: 'final-balance-response'
+    });
+
     const finalBalance = Number((cardBody as any).wallets?.prepaidBalance ?? 0);
 
     const actualReduction = initialBalance - finalBalance;
@@ -200,9 +315,9 @@ test.describe('KYC Transaction Limits', () => {
     }
   });
 
-  test('should enforce daily TAP (Contactless) transaction count (26 transactions, 25 limit)', async ({ request }) => {
+  test('should enforce daily TAP (Contactless) transaction count (26 transactions, 25 limit)', async ({ request }, testInfo) => {
     test.setTimeout(180000);
-    const { cardId } = await setupCard(request);
+    const { cardId } = await setupCard(request, testInfo);
     const apiClient = new ApiClient(request);
     const demoTransactionApi = new DemoTransactionApi(apiClient);
     const cardsApi = new CardsApi(apiClient);
@@ -226,7 +341,28 @@ test.describe('KYC Transaction Limits', () => {
         await new Promise(resolve => setTimeout(resolve, 500));
       }
 
+      // Attach first, last, and 26th transactions
+      if (i === 0 || i === 24 || i === 25) {
+        await attachJsonRequest(testInfo, {
+          url: '/issuance/v1/demoTxn',
+          token: adminToken,
+          payload: txnPayload,
+          name: `tap-txn-${i + 1}-request`
+        });
+      }
+
       const response = await demoTransactionApi.performTransaction(txnPayload, adminToken);
+      const txnBody = await safeParseBody(response);
+
+      if (i === 0 || i === 24 || i === 25) {
+        await attachJsonResponse(testInfo, {
+          status: response.status(),
+          headers: response.headers(),
+          body: txnBody,
+          name: `tap-txn-${i + 1}-response`
+        });
+      }
+
       if (response.status() === 200) {
         successCount++;
       }
@@ -238,6 +374,14 @@ test.describe('KYC Transaction Limits', () => {
     await new Promise(resolve => setTimeout(resolve, 3000));
     cardDetails = await cardsApi.fetchCardDetails(cardId, adminToken);
     cardBody = await safeParseBody(cardDetails);
+
+    await attachJsonResponse(testInfo, {
+      status: cardDetails.status(),
+      headers: cardDetails.headers(),
+      body: cardBody,
+      name: 'final-balance-response'
+    });
+
     const finalBalance = Number((cardBody as any).wallets?.prepaidBalance ?? 0);
 
     const actualReduction = initialBalance - finalBalance;
@@ -253,9 +397,9 @@ test.describe('KYC Transaction Limits', () => {
     }
   });
 
-  test('should enforce daily ATM transaction count (26 transactions after backdating)', async ({ request }) => {
+  test('should enforce daily ATM transaction count (26 transactions after backdating)', async ({ request }, testInfo) => {
     test.setTimeout(300000);
-    const { cardId } = await setupCard(request);
+    const { cardId } = await setupCard(request, testInfo);
     const apiClient = new ApiClient(request);
     const demoTransactionApi = new DemoTransactionApi(apiClient);
     const cardsApi = new CardsApi(apiClient);
@@ -272,7 +416,23 @@ test.describe('KYC Transaction Limits', () => {
     // 1. Test Cooling Period - Perform 1 ATM transaction (should succeed but balance unchanged)
     console.log('Performing 1 ATM transaction to verify cooling period...');
     const coolingPeriodTxnPayload = buildDemoTxnPayload(cardId, 'ATM', DAILY_TXN_AMOUNT.toString());
+
+    await attachJsonRequest(testInfo, {
+      url: '/issuance/v1/demoTxn',
+      token: adminToken,
+      payload: coolingPeriodTxnPayload,
+      name: 'cooling-period-txn-request'
+    });
+
     const coolingPeriodResponse = await demoTransactionApi.performTransaction(coolingPeriodTxnPayload, adminToken);
+    const coolingPeriodBody = await safeParseBody(coolingPeriodResponse);
+
+    await attachJsonResponse(testInfo, {
+      status: coolingPeriodResponse.status(),
+      headers: coolingPeriodResponse.headers(),
+      body: coolingPeriodBody,
+      name: 'cooling-period-txn-response'
+    });
 
     if (coolingPeriodResponse.status() === 200) {
       console.log('ATM transaction succeeded (cooling period active)');
@@ -300,7 +460,23 @@ test.describe('KYC Transaction Limits', () => {
 
     // Backdate 1: Card activation date
     console.log('Backdating card activation date...');
+
+    await attachJsonRequest(testInfo, {
+      url: `/issuance/v1/cards/${cardId}/date`,
+      token: adminToken,
+      payload: backdatePayload,
+      name: 'backdate-card-request'
+    });
+
     const backdateResponse = await cardBackdateApi.backdateCard(cardId, backdatePayload, adminToken);
+    const backdateBody = await safeParseBody(backdateResponse);
+
+    await attachJsonResponse(testInfo, {
+      status: backdateResponse.status(),
+      headers: backdateResponse.headers(),
+      body: backdateBody,
+      name: 'backdate-card-response'
+    });
 
     if (backdateResponse.status() !== 200) {
       console.log(`⚠️  Card activation backdate returned status ${backdateResponse.status()}`);
@@ -310,7 +486,23 @@ test.describe('KYC Transaction Limits', () => {
 
     // Backdate 2: Card load entries (BOTH are needed for ATM transactions)
     console.log('Backdating card load entries...');
+
+    await attachJsonRequest(testInfo, {
+      url: `/issuance/v1/cardholder/card-load-entries/${cardId}`,
+      token: adminToken,
+      payload: backdatePayload,
+      name: 'backdate-load-entries-request'
+    });
+
     const loadEntriesBackdateResponse = await cardBackdateApi.backdateCardLoadEntries(cardId, backdatePayload, adminToken);
+    const loadEntriesBody = await safeParseBody(loadEntriesBackdateResponse);
+
+    await attachJsonResponse(testInfo, {
+      status: loadEntriesBackdateResponse.status(),
+      headers: loadEntriesBackdateResponse.headers(),
+      body: loadEntriesBody,
+      name: 'backdate-load-entries-response'
+    });
 
     if (loadEntriesBackdateResponse.status() !== 200) {
       console.log(`⚠️  Card load entries backdate returned status ${loadEntriesBackdateResponse.status()}`);
@@ -338,7 +530,27 @@ test.describe('KYC Transaction Limits', () => {
         await new Promise(resolve => setTimeout(resolve, 500));
       }
 
+      // Attach first, last, and 26th transactions
+      if (i === 0 || i === 24 || i === 25) {
+        await attachJsonRequest(testInfo, {
+          url: '/issuance/v1/demoTxn',
+          token: adminToken,
+          payload: txnPayload,
+          name: `atm-txn-${i + 1}-request`
+        });
+      }
+
       const response = await demoTransactionApi.performTransaction(txnPayload, adminToken);
+      const txnBody = await safeParseBody(response);
+
+      if (i === 0 || i === 24 || i === 25) {
+        await attachJsonResponse(testInfo, {
+          status: response.status(),
+          headers: response.headers(),
+          body: txnBody,
+          name: `atm-txn-${i + 1}-response`
+        });
+      }
 
       if (response.status() === 200) {
         successCount++;
@@ -351,6 +563,14 @@ test.describe('KYC Transaction Limits', () => {
     await new Promise(resolve => setTimeout(resolve, 3000));
     cardDetails = await cardsApi.fetchCardDetails(cardId, adminToken);
     cardBody = await safeParseBody(cardDetails);
+
+    await attachJsonResponse(testInfo, {
+      status: cardDetails.status(),
+      headers: cardDetails.headers(),
+      body: cardBody,
+      name: 'final-balance-response'
+    });
+
     const postAtmTxnBalance = Number((cardBody as any).wallets?.prepaidBalance ?? 0);
 
     const actualReduction = preAtmTxnBalance - postAtmTxnBalance;

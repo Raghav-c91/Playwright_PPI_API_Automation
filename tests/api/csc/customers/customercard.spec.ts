@@ -249,5 +249,70 @@ test.describe('CSC Customer & Card API', () => {
                 });
             }
         });
+
+        // 7. Create No KYC NCMC Card
+        await test.step('Create No KYC NCMC Card', async () => {
+            // Refresh defaults to ensure we have the latest NCMC IDs
+            const freshDefaults = DefaultsManager.getDefaults(ENV, 'csc');
+            const noKycCpId = freshDefaults.DEFAULT_NO_KYC_NCMC_CARD_PROGRAM_ID;
+            const noKycWalletId = freshDefaults.DEFAULT_NO_KYC_NCMC_WALLET_ID;
+
+            console.log(`No KYC NCMC Test - Using CP ID: ${noKycCpId}, Wallet ID: ${noKycWalletId}`);
+
+            if (!noKycCpId || !noKycWalletId) {
+                throw new Error('Skipping No KYC NCMC Card test: Defaults not found in fresh read');
+            }
+
+            // Create a new customer for No KYC
+            const payloadNoKyc = buildCustomerPayload(orgId, noKycCpId, noKycWalletId, '100');
+            const responseNoKyc = await customerApi.createCustomer(payloadNoKyc, tokenDetails.token);
+            const bodyNoKyc = await safeParseBody(responseNoKyc);
+
+            expect(responseNoKyc.status()).toBe(200);
+
+            const mobile = (payloadNoKyc as any).mobile;
+            const fullName = (payloadNoKyc as any).fullName;
+            const email = (payloadNoKyc as any).email;
+
+            // Skipping Update KYC step intentionally
+
+            const cardPayload = buildCardholderPayload(
+                orgId,
+                noKycCpId,
+                noKycWalletId,
+                fullName,
+                mobile,
+                email,
+                'No KYC Card',
+                true // isNoKyc = true
+            );
+
+            await attachJsonRequest(testInfo, {
+                url: '/issuance/v1/cardholders',
+                token: tokenDetails.token,
+                payload: cardPayload,
+                name: 'no-kyc-card-creation-request'
+            });
+
+            const cardResponse = await cardholderApi.createCardholder(cardPayload, tokenDetails.token);
+            const cardBody = await safeParseBody(cardResponse);
+
+            await attachJsonResponse(testInfo, {
+                status: cardResponse.status(),
+                headers: cardResponse.headers(),
+                body: cardBody,
+                name: 'no-kyc-card-creation-response'
+            });
+
+            expect([200, 201]).toContain(cardResponse.status());
+            const cardId = extractCardId(cardBody);
+            expect(cardId).toBeTruthy();
+            if (cardId) {
+                await testInfo.attach('created-card-id-no-kyc', {
+                    contentType: 'text/plain',
+                    body: Buffer.from(cardId, 'utf-8'),
+                });
+            }
+        });
     });
 });

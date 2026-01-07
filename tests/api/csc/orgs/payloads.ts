@@ -53,18 +53,20 @@ export function buildCscOrgPayload(): Record<string, unknown> {
     };
 }
 
-export function buildCardProgramPayload(orgId: string): Record<string, unknown> {
+export function buildCardProgramPayload(orgId: string, isNcmc: boolean = false): Record<string, unknown> {
     const uniqueSuffix = TestDataGenerator.generateRandomString(6).toLowerCase();
+    const namePrefix = isNcmc ? 'csc-no-kyc-ncmc-cp' : 'csc-cp';
+
     return {
         orgId,
-        name: `csc-cp-${uniqueSuffix}`,
+        name: `${namePrefix}-${uniqueSuffix}`,
         issuerProgramId: CSC_ISSUER_PROGRAM_ID,
         cardImageUrl: '',
         fileType: '',
         approvedImageId: '',
         requireCardholderConsent: true,
         isDigitalOnly: false,
-        enableNCMCWallet: CSC_ENABLE_NCMC_WALLET,
+        enableNCMCWallet: isNcmc ? true : CSC_ENABLE_NCMC_WALLET,
         rulesJson: {
             version: '1',
             zeroFilterMatchBehaviour: 'allow',
@@ -75,7 +77,7 @@ export function buildCardProgramPayload(orgId: string): Record<string, unknown> 
         pinMailer: true,
         maxCardsPerCustomer: 1,
         prefix: 'BY',
-        onlyNCMC: CSC_ONLY_NCMC,
+        onlyNCMC: false,
         cardOrientation: 'HORIZONTAL',
         templateId: '',
     };
@@ -169,17 +171,29 @@ export function buildCardholderPayload(
     fullName: string,
     mobile: string,
     email: string,
-    nameOnCard: string = 'Card Holder'
+    nameOnCard: string = 'Card Holder',
+    isNoKyc: boolean = false
 ): Record<string, unknown> {
-    return {
+    const payload: Record<string, unknown> = {
         orgId,
         cardProgramId,
         fullName,
         mobile,
         email,
         nameOnCard,
-        cardMode: 'PHYSICAL_NAMED_CARD',  // Changed from DIGITAL_ONLY_CARD to enable ATM/POS/CL
-        addresses: [
+        cardMode: isNoKyc ? 'DIGITAL_ONLY_CARD' : 'PHYSICAL_NAMED_CARD',
+        metaData: {
+            walletsInitBalance: [
+                {
+                    walletId,
+                    amount: 0,
+                },
+            ],
+        },
+    };
+
+    if (!isNoKyc) {
+        payload.addresses = [
             {
                 addressType: 'DELIVERY_ADDRESS',
                 address1: `${TestDataGenerator.generateRandomDigits(3)} ${TestDataGenerator.generateAlphaString(5)} Street`,
@@ -190,16 +204,10 @@ export function buildCardholderPayload(
                 state: `State${TestDataGenerator.generateAlphaString(4)}`,
                 country: 'IND',
             },
-        ],
-        metaData: {
-            walletsInitBalance: [
-                {
-                    walletId,
-                    amount: 0,
-                },
-            ],
-        },
-    };
+        ];
+    }
+
+    return payload;
 }
 
 

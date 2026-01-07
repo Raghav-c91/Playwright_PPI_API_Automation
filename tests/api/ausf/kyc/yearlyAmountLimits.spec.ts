@@ -14,7 +14,7 @@ import { DemoTransactionApi } from '../../../../apis/demoTransactions';
 import { AtmPinHelper } from '../../../../utils/atmPinHelper';
 import { buildDemoTxnPayload } from '../transactions/payloadBuilder';
 import { buildCardholderPayload, buildCardLoadPayload } from '../cardholders/payloadBuilder';
-import { safeParseBody } from '../../helpers/apiTestUtils';
+import { attachJsonRequest, attachJsonResponse, safeParseBody } from '../../helpers/apiTestUtils';
 import { ORG_ID, CARD_PROGRAM_WALLET_ID } from '../../../../constants/ausf/org.constants';
 import { DEFAULT_WALLET_ID } from '../../../../constants/ausf/defaults';
 import { TestDataGenerator } from '../../../../utils/testDataGenerator';
@@ -40,11 +40,8 @@ test.describe('AUSF FULL_KYC Yearly Amount Limits', () => {
 
     /**
      * Helper function to create a fresh AUSF FULL_KYC card
-     * @param request - Playwright request context
-     * @param txnType - Transaction type to enable ('ECOM', 'ATM', 'POS', 'TAP')
-     * @returns Object with cardId and mobile number
      */
-    async function createFreshAusfCard(request: any, txnType: 'ECOM' | 'ATM' | 'POS' | 'TAP'): Promise<{ cardId: string, mobile: string }> {
+    async function createFreshAusfCard(request: any, testInfo: any, txnType: 'ECOM' | 'ATM' | 'POS' | 'TAP'): Promise<{ cardId: string, mobile: string }> {
         const apiClient = new ApiClient(request);
         const cardholderApi = new CardholderApi(apiClient);
         const cardLoadApi = new CardLoadApi(apiClient);
@@ -53,8 +50,22 @@ test.describe('AUSF FULL_KYC Yearly Amount Limits', () => {
         const payload = buildCardholderPayload(ORG_ID ?? undefined);
         const mobile = payload.mobile as string;
 
+        await attachJsonRequest(testInfo, {
+            url: '/issuance/v1/cardholders',
+            token: tokenDetails.token,
+            payload,
+            name: 'create-cardholder-request'
+        });
+
         const response = await cardholderApi.createCardholder(payload, tokenDetails.token);
         const body = await safeParseBody(response);
+
+        await attachJsonResponse(testInfo, {
+            status: response.status(),
+            headers: response.headers(),
+            body,
+            name: 'create-cardholder-response'
+        });
 
         expect(response.status()).toBe(200);
 
@@ -77,7 +88,23 @@ test.describe('AUSF FULL_KYC Yearly Amount Limits', () => {
         // Enable all flags using admin token
         const cardFlagsApi = new CardFlagsApi(apiClient);
         const flagsPayload = CardFlagsApi.buildEnableAllFlagsPayload(cardId);
+
+        await attachJsonRequest(testInfo, {
+            url: `/issuance/v1/cards/${cardId}/flags`,
+            token: tokenDetails.token,
+            payload: flagsPayload,
+            name: 'enable-flags-request'
+        });
+
         const flagsResponse = await cardFlagsApi.updateCardFlags(flagsPayload, tokenDetails.token);
+        const flagsBody = await safeParseBody(flagsResponse);
+
+        await attachJsonResponse(testInfo, {
+            status: flagsResponse.status(),
+            headers: flagsResponse.headers(),
+            body: flagsBody,
+            name: 'enable-flags-response'
+        });
 
         if (flagsResponse.status() !== 200 && flagsResponse.status() !== 403) {
             throw new Error(`Failed to enable flags with status ${flagsResponse.status()}`);
@@ -97,7 +124,23 @@ test.describe('AUSF FULL_KYC Yearly Amount Limits', () => {
         // Load initial balance to prevent RC='51' (Insufficient Funds)
         const walletId = CARD_PROGRAM_WALLET_ID ?? DEFAULT_WALLET_ID;
         const initialLoadPayload = buildCardLoadPayload(cardId, walletId, '100000'); // ₹1 lakh initial
+
+        await attachJsonRequest(testInfo, {
+            url: '/issuance/v1/card/load/via-account',
+            token: issuerToken,
+            payload: initialLoadPayload,
+            name: 'initial-load-request'
+        });
+
         const loadResponse = await cardLoadApi.loadCard(initialLoadPayload, issuerToken);
+        const loadBody = await safeParseBody(loadResponse);
+
+        await attachJsonResponse(testInfo, {
+            status: loadResponse.status(),
+            headers: loadResponse.headers(),
+            body: loadBody,
+            name: 'initial-load-response'
+        });
 
         if (loadResponse.status() !== 200) {
             console.warn(`⚠️ Initial load returned status ${loadResponse.status()}`);
@@ -118,12 +161,12 @@ test.describe('AUSF FULL_KYC Yearly Amount Limits', () => {
         return randomDays * 24;
     }
 
-    test('FULL_KYC: Yearly POS Amount Limit (₹60,00,000)', async ({ request }) => {
+    test('FULL_KYC: Yearly POS Amount Limit (₹60,00,000)', async ({ request }, testInfo) => {
         const apiClient = new ApiClient(request);
         const cardBackdateApi = new CardBackdateApi(apiClient);
         const demoTxnApi = new DemoTransactionApi(apiClient);
         const cardLoadApi = new CardLoadApi(apiClient);
-        const { cardId } = await createFreshAusfCard(request, 'POS');
+        const { cardId } = await createFreshAusfCard(request, testInfo, 'POS');
 
         console.log('\n=== AUSF Yearly POS Amount Limit Test (₹60,00,000) ===');
         console.log('Strategy: Load ₹50k per cycle, perform 1 × ₹50k POS txn');
@@ -145,14 +188,34 @@ test.describe('AUSF FULL_KYC Yearly Amount Limits', () => {
 
                 // 1. Load ₹50k
                 const loadPayload = buildCardLoadPayload(cardId, walletId, LOAD_AMOUNT.toString());
+
+                // Attach every 20th cycle, first, and last
+                if (cycle === 1 || cycle % 20 === 0 || cycle === CYCLES) {
+                    await attachJsonRequest(testInfo, {
+                        url: '/issuance/v1/card/load/via-account',
+                        token: issuerToken,
+                        payload: loadPayload,
+                        name: `cycle-${cycle}-load-request`
+                    });
+                }
+
                 const loadResponse = await cardLoadApi.loadCard(loadPayload, issuerToken);
                 const loadBody = await safeParseBody(loadResponse);
+
+                if (cycle === 1 || cycle % 20 === 0 || cycle === CYCLES) {
+                    await attachJsonResponse(testInfo, {
+                        status: loadResponse.status(),
+                        headers: loadResponse.headers(),
+                        body: loadBody,
+                        name: `cycle-${cycle}-load-response`
+                    });
+                }
 
                 expect([200, 201, 202]).toContain(loadResponse.status());
                 await new Promise(resolve => setTimeout(resolve, 500));
 
                 // 2. Backdate load
-                const loadBackdateHours = randomBackdateHours(20, 60);
+                const loadBackdateHours = 35 * 24; // Fixed 35 days to push loads to previous month
                 const loadBackdatePayload = CardBackdateApi.buildBackdatePayload(
                     loadBackdateHours,
                     `Cycle ${cycle} Load`
@@ -162,8 +225,27 @@ test.describe('AUSF FULL_KYC Yearly Amount Limits', () => {
 
                 // 3. Perform POS transaction
                 const txnPayload = buildDemoTxnPayload(cardId, 'POS', TXN_AMOUNT.toString());
+
+                if (cycle === 1 || cycle % 20 === 0 || cycle === CYCLES) {
+                    await attachJsonRequest(testInfo, {
+                        url: '/issuance/v1/demoTxn',
+                        token: tokenDetails.token,
+                        payload: txnPayload,
+                        name: `cycle-${cycle}-pos-txn-request`
+                    });
+                }
+
                 const txnResponse = await demoTxnApi.performTransaction(txnPayload, tokenDetails.token);
                 const txnBody = await safeParseBody(txnResponse);
+
+                if (cycle === 1 || cycle % 20 === 0 || cycle === CYCLES) {
+                    await attachJsonResponse(testInfo, {
+                        status: txnResponse.status(),
+                        headers: txnResponse.headers(),
+                        body: txnBody,
+                        name: `cycle-${cycle}-pos-txn-response`
+                    });
+                }
 
                 expect([200, 201, 202]).toContain(txnResponse.status());
                 expect(txnBody?.rc).toBe('00');
@@ -196,13 +278,45 @@ test.describe('AUSF FULL_KYC Yearly Amount Limits', () => {
 
             // Load for limit test
             const loadPayload = buildCardLoadPayload(cardId, walletId, TXN_AMOUNT.toString());
-            await cardLoadApi.loadCard(loadPayload, issuerToken);
+
+            await attachJsonRequest(testInfo, {
+                url: '/issuance/v1/card/load/via-account',
+                token: issuerToken,
+                payload: loadPayload,
+                name: 'limit-verification-load-request'
+            });
+
+            const loadResponse = await cardLoadApi.loadCard(loadPayload, issuerToken);
+            const loadBody = await safeParseBody(loadResponse);
+
+            await attachJsonResponse(testInfo, {
+                status: loadResponse.status(),
+                headers: loadResponse.headers(),
+                body: loadBody,
+                name: 'limit-verification-load-response'
+            });
+
             await new Promise(resolve => setTimeout(resolve, 2000));
 
             // Attempt limit-exceeding transaction
             const limitTxnPayload = buildDemoTxnPayload(cardId, 'POS', TXN_AMOUNT.toString());
+
+            await attachJsonRequest(testInfo, {
+                url: '/issuance/v1/demoTxn',
+                token: tokenDetails.token,
+                payload: limitTxnPayload,
+                name: 'limit-verification-txn-request'
+            });
+
             const limitTxnResponse = await demoTxnApi.performTransaction(limitTxnPayload, tokenDetails.token);
             const limitTxnBody = await safeParseBody(limitTxnResponse);
+
+            await attachJsonResponse(testInfo, {
+                status: limitTxnResponse.status(),
+                headers: limitTxnResponse.headers(),
+                body: limitTxnBody,
+                name: 'limit-verification-txn-response'
+            });
 
             console.log(`Transaction Result:`);
             console.log(`  HTTP Status: ${limitTxnResponse.status()}`);
@@ -215,12 +329,12 @@ test.describe('AUSF FULL_KYC Yearly Amount Limits', () => {
         });
     });
 
-    test('FULL_KYC: Yearly ATM Amount Limit (₹60,00,000)', async ({ request }) => {
+    test('FULL_KYC: Yearly ATM Amount Limit (₹60,00,000)', async ({ request }, testInfo) => {
         const apiClient = new ApiClient(request);
         const cardBackdateApi = new CardBackdateApi(apiClient);
         const demoTxnApi = new DemoTransactionApi(apiClient);
         const cardLoadApi = new CardLoadApi(apiClient);
-        const { cardId } = await createFreshAusfCard(request, 'ATM');
+        const { cardId } = await createFreshAusfCard(request, testInfo, 'ATM');
 
         console.log('\n=== AUSF Yearly ATM Amount Limit Test (₹60,00,000) ===');
         console.log('Target: 120 cycles = ₹60 lakhs\n');
@@ -238,16 +352,56 @@ test.describe('AUSF FULL_KYC Yearly Amount Limits', () => {
                 }
 
                 const loadPayload = buildCardLoadPayload(cardId, walletId, LOAD_AMOUNT.toString());
-                await cardLoadApi.loadCard(loadPayload, issuerToken);
+
+                if (cycle === 1 || cycle % 20 === 0 || cycle === CYCLES) {
+                    await attachJsonRequest(testInfo, {
+                        url: '/issuance/v1/card/load/via-account',
+                        token: issuerToken,
+                        payload: loadPayload,
+                        name: `cycle-${cycle}-load-request`
+                    });
+                }
+
+                const loadResponse = await cardLoadApi.loadCard(loadPayload, issuerToken);
+                const loadBody = await safeParseBody(loadResponse);
+
+                if (cycle === 1 || cycle % 20 === 0 || cycle === CYCLES) {
+                    await attachJsonResponse(testInfo, {
+                        status: loadResponse.status(),
+                        headers: loadResponse.headers(),
+                        body: loadBody,
+                        name: `cycle-${cycle}-load-response`
+                    });
+                }
+
                 await new Promise(resolve => setTimeout(resolve, 500));
 
-                const loadBackdatePayload = CardBackdateApi.buildBackdatePayload(randomBackdateHours(20, 60), `Cycle ${cycle}`);
+                const loadBackdatePayload = CardBackdateApi.buildBackdatePayload(35 * 24, `Cycle ${cycle}`); // Fixed 35 days
                 await cardBackdateApi.backdateCardLoadEntries(cardId, loadBackdatePayload, tokenDetails.token);
                 await new Promise(resolve => setTimeout(resolve, 500));
 
                 const txnPayload = buildDemoTxnPayload(cardId, 'ATM', TXN_AMOUNT.toString());
+
+                if (cycle === 1 || cycle % 20 === 0 || cycle === CYCLES) {
+                    await attachJsonRequest(testInfo, {
+                        url: '/issuance/v1/demoTxn',
+                        token: tokenDetails.token,
+                        payload: txnPayload,
+                        name: `cycle-${cycle}-atm-txn-request`
+                    });
+                }
+
                 const txnResponse = await demoTxnApi.performTransaction(txnPayload, tokenDetails.token);
                 const txnBody = await safeParseBody(txnResponse);
+
+                if (cycle === 1 || cycle % 20 === 0 || cycle === CYCLES) {
+                    await attachJsonResponse(testInfo, {
+                        status: txnResponse.status(),
+                        headers: txnResponse.headers(),
+                        body: txnBody,
+                        name: `cycle-${cycle}-atm-txn-response`
+                    });
+                }
 
                 expect(txnBody?.rc).toBe('00');
                 totalYearlyAtm += TXN_AMOUNT;
@@ -264,24 +418,56 @@ test.describe('AUSF FULL_KYC Yearly Amount Limits', () => {
 
         await test.step('Verify Yearly ATM Amount Limit Exceeded', async () => {
             const loadPayload = buildCardLoadPayload(cardId, walletId, TXN_AMOUNT.toString());
-            await cardLoadApi.loadCard(loadPayload, issuerToken);
+
+            await attachJsonRequest(testInfo, {
+                url: '/issuance/v1/card/load/via-account',
+                token: issuerToken,
+                payload: loadPayload,
+                name: 'limit-verification-load-request'
+            });
+
+            const loadResponse = await cardLoadApi.loadCard(loadPayload, issuerToken);
+            const loadBody = await safeParseBody(loadResponse);
+
+            await attachJsonResponse(testInfo, {
+                status: loadResponse.status(),
+                headers: loadResponse.headers(),
+                body: loadBody,
+                name: 'limit-verification-load-response'
+            });
+
             await new Promise(resolve => setTimeout(resolve, 2000));
 
             const limitTxnPayload = buildDemoTxnPayload(cardId, 'ATM', TXN_AMOUNT.toString());
+
+            await attachJsonRequest(testInfo, {
+                url: '/issuance/v1/demoTxn',
+                token: tokenDetails.token,
+                payload: limitTxnPayload,
+                name: 'limit-verification-txn-request'
+            });
+
             const limitTxnResponse = await demoTxnApi.performTransaction(limitTxnPayload, tokenDetails.token);
             const limitTxnBody = await safeParseBody(limitTxnResponse);
+
+            await attachJsonResponse(testInfo, {
+                status: limitTxnResponse.status(),
+                headers: limitTxnResponse.headers(),
+                body: limitTxnBody,
+                name: 'limit-verification-txn-response'
+            });
 
             expect(limitTxnBody?.rc).not.toBe('00');
             console.log(`\n✅ Yearly ATM Amount Limit (₹60,00,000) enforced with RC='${limitTxnBody?.rc}'`);
         });
     });
 
-    test('FULL_KYC: Yearly ECOM Amount Limit (₹60,00,000)', async ({ request }) => {
+    test('FULL_KYC: Yearly ECOM Amount Limit (₹60,00,000)', async ({ request }, testInfo) => {
         const apiClient = new ApiClient(request);
         const cardBackdateApi = new CardBackdateApi(apiClient);
         const demoTxnApi = new DemoTransactionApi(apiClient);
         const cardLoadApi = new CardLoadApi(apiClient);
-        const { cardId } = await createFreshAusfCard(request, 'ECOM');
+        const { cardId } = await createFreshAusfCard(request, testInfo, 'ECOM');
 
         console.log('\n=== AUSF Yearly ECOM Amount Limit Test (₹60,00,000) ===');
         console.log('Target: 120 cycles = ₹60 lakhs\n');
@@ -299,16 +485,56 @@ test.describe('AUSF FULL_KYC Yearly Amount Limits', () => {
                 }
 
                 const loadPayload = buildCardLoadPayload(cardId, walletId, LOAD_AMOUNT.toString());
-                await cardLoadApi.loadCard(loadPayload, issuerToken);
+
+                if (cycle === 1 || cycle % 20 === 0 || cycle === CYCLES) {
+                    await attachJsonRequest(testInfo, {
+                        url: '/issuance/v1/card/load/via-account',
+                        token: issuerToken,
+                        payload: loadPayload,
+                        name: `cycle-${cycle}-load-request`
+                    });
+                }
+
+                const loadResponse = await cardLoadApi.loadCard(loadPayload, issuerToken);
+                const loadBody = await safeParseBody(loadResponse);
+
+                if (cycle === 1 || cycle % 20 === 0 || cycle === CYCLES) {
+                    await attachJsonResponse(testInfo, {
+                        status: loadResponse.status(),
+                        headers: loadResponse.headers(),
+                        body: loadBody,
+                        name: `cycle-${cycle}-load-response`
+                    });
+                }
+
                 await new Promise(resolve => setTimeout(resolve, 500));
 
-                const loadBackdatePayload = CardBackdateApi.buildBackdatePayload(randomBackdateHours(20, 60), `Cycle ${cycle}`);
+                const loadBackdatePayload = CardBackdateApi.buildBackdatePayload(35 * 24, `Cycle ${cycle}`); // Fixed 35 days
                 await cardBackdateApi.backdateCardLoadEntries(cardId, loadBackdatePayload, tokenDetails.token);
                 await new Promise(resolve => setTimeout(resolve, 500));
 
                 const txnPayload = buildDemoTxnPayload(cardId, 'ECOM', TXN_AMOUNT.toString());
+
+                if (cycle === 1 || cycle % 20 === 0 || cycle === CYCLES) {
+                    await attachJsonRequest(testInfo, {
+                        url: '/issuance/v1/demoTxn',
+                        token: tokenDetails.token,
+                        payload: txnPayload,
+                        name: `cycle-${cycle}-ecom-txn-request`
+                    });
+                }
+
                 const txnResponse = await demoTxnApi.performTransaction(txnPayload, tokenDetails.token);
                 const txnBody = await safeParseBody(txnResponse);
+
+                if (cycle === 1 || cycle % 20 === 0 || cycle === CYCLES) {
+                    await attachJsonResponse(testInfo, {
+                        status: txnResponse.status(),
+                        headers: txnResponse.headers(),
+                        body: txnBody,
+                        name: `cycle-${cycle}-ecom-txn-response`
+                    });
+                }
 
                 expect(txnBody?.rc).toBe('00');
                 totalYearlyEcom += TXN_AMOUNT;
@@ -325,24 +551,56 @@ test.describe('AUSF FULL_KYC Yearly Amount Limits', () => {
 
         await test.step('Verify Yearly ECOM Amount Limit Exceeded', async () => {
             const loadPayload = buildCardLoadPayload(cardId, walletId, TXN_AMOUNT.toString());
-            await cardLoadApi.loadCard(loadPayload, issuerToken);
+
+            await attachJsonRequest(testInfo, {
+                url: '/issuance/v1/card/load/via-account',
+                token: issuerToken,
+                payload: loadPayload,
+                name: 'limit-verification-load-request'
+            });
+
+            const loadResponse = await cardLoadApi.loadCard(loadPayload, issuerToken);
+            const loadBody = await safeParseBody(loadResponse);
+
+            await attachJsonResponse(testInfo, {
+                status: loadResponse.status(),
+                headers: loadResponse.headers(),
+                body: loadBody,
+                name: 'limit-verification-load-response'
+            });
+
             await new Promise(resolve => setTimeout(resolve, 2000));
 
             const limitTxnPayload = buildDemoTxnPayload(cardId, 'ECOM', TXN_AMOUNT.toString());
+
+            await attachJsonRequest(testInfo, {
+                url: '/issuance/v1/demoTxn',
+                token: tokenDetails.token,
+                payload: limitTxnPayload,
+                name: 'limit-verification-txn-request'
+            });
+
             const limitTxnResponse = await demoTxnApi.performTransaction(limitTxnPayload, tokenDetails.token);
             const limitTxnBody = await safeParseBody(limitTxnResponse);
+
+            await attachJsonResponse(testInfo, {
+                status: limitTxnResponse.status(),
+                headers: limitTxnResponse.headers(),
+                body: limitTxnBody,
+                name: 'limit-verification-txn-response'
+            });
 
             expect(limitTxnBody?.rc).not.toBe('00');
             console.log(`\n✅ Yearly ECOM Amount Limit (₹60,00,000) enforced with RC='${limitTxnBody?.rc}'`);
         });
     });
 
-    test('FULL_KYC: Yearly TAP Amount Limit (₹18,00,000)', async ({ request }) => {
+    test('FULL_KYC: Yearly TAP Amount Limit (₹18,00,000)', async ({ request }, testInfo) => {
         const apiClient = new ApiClient(request);
         const cardBackdateApi = new CardBackdateApi(apiClient);
         const demoTxnApi = new DemoTransactionApi(apiClient);
         const cardLoadApi = new CardLoadApi(apiClient);
-        const { cardId } = await createFreshAusfCard(request, 'TAP');
+        const { cardId } = await createFreshAusfCard(request, testInfo, 'TAP');
 
         console.log('\n=== AUSF Yearly TAP Amount Limit Test (₹18,00,000) ===');
         console.log('Optimized: 180 cycles (Load ₹10k & spend ₹5k×2 TAP)');
@@ -362,11 +620,32 @@ test.describe('AUSF FULL_KYC Yearly Amount Limits', () => {
 
                 // 1. Load ₹10k (reduced from 2 loads of ₹5k)
                 const loadPayload = buildCardLoadPayload(cardId, walletId, LOAD_AMOUNT.toString());
-                await cardLoadApi.loadCard(loadPayload, issuerToken);
+
+                if (cycle === 1 || cycle % 30 === 0 || cycle === CYCLES) {
+                    await attachJsonRequest(testInfo, {
+                        url: '/issuance/v1/card/load/via-account',
+                        token: issuerToken,
+                        payload: loadPayload,
+                        name: `cycle-${cycle}-load-request`
+                    });
+                }
+
+                const loadResponse = await cardLoadApi.loadCard(loadPayload, issuerToken);
+                const loadBody = await safeParseBody(loadResponse);
+
+                if (cycle === 1 || cycle % 30 === 0 || cycle === CYCLES) {
+                    await attachJsonResponse(testInfo, {
+                        status: loadResponse.status(),
+                        headers: loadResponse.headers(),
+                        body: loadBody,
+                        name: `cycle-${cycle}-load-response`
+                    });
+                }
+
                 await new Promise(resolve => setTimeout(resolve, 500));
 
                 // 2. Backdate load
-                const loadBackdatePayload = CardBackdateApi.buildBackdatePayload(randomBackdateHours(20, 60), `Cycle ${cycle}`);
+                const loadBackdatePayload = CardBackdateApi.buildBackdatePayload(35 * 24, `Cycle ${cycle}`); // Fixed 35 days
                 await cardBackdateApi.backdateCardLoadEntries(cardId, loadBackdatePayload, tokenDetails.token);
                 await new Promise(resolve => setTimeout(resolve, 500));
 
@@ -375,8 +654,27 @@ test.describe('AUSF FULL_KYC Yearly Amount Limits', () => {
 
                 for (let txnNum = 1; txnNum <= 2; txnNum++) {
                     const txnPayload = buildDemoTxnPayload(cardId, 'TAP', TXN_AMOUNT.toString());
+
+                    if ((cycle === 1 || cycle % 30 === 0 || cycle === CYCLES) && txnNum === 1) {
+                        await attachJsonRequest(testInfo, {
+                            url: '/issuance/v1/demoTxn',
+                            token: tokenDetails.token,
+                            payload: txnPayload,
+                            name: `cycle-${cycle}-tap-txn-${txnNum}-request`
+                        });
+                    }
+
                     const txnResponse = await demoTxnApi.performTransaction(txnPayload, tokenDetails.token);
                     const txnBody = await safeParseBody(txnResponse);
+
+                    if ((cycle === 1 || cycle % 30 === 0 || cycle === CYCLES) && txnNum === 1) {
+                        await attachJsonResponse(testInfo, {
+                            status: txnResponse.status(),
+                            headers: txnResponse.headers(),
+                            body: txnBody,
+                            name: `cycle-${cycle}-tap-txn-${txnNum}-response`
+                        });
+                    }
 
                     expect(txnBody?.rc).toBe('00');
                     totalYearlyTap += TXN_AMOUNT;
@@ -408,12 +706,44 @@ test.describe('AUSF FULL_KYC Yearly Amount Limits', () => {
             console.log(`Yearly limit: ₹18,00,000`);
 
             const loadPayload = buildCardLoadPayload(cardId, walletId, TXN_AMOUNT.toString());
-            await cardLoadApi.loadCard(loadPayload, issuerToken);
+
+            await attachJsonRequest(testInfo, {
+                url: '/issuance/v1/card/load/via-account',
+                token: issuerToken,
+                payload: loadPayload,
+                name: 'limit-verification-load-request'
+            });
+
+            const loadResponse = await cardLoadApi.loadCard(loadPayload, issuerToken);
+            const loadBody = await safeParseBody(loadResponse);
+
+            await attachJsonResponse(testInfo, {
+                status: loadResponse.status(),
+                headers: loadResponse.headers(),
+                body: loadBody,
+                name: 'limit-verification-load-response'
+            });
+
             await new Promise(resolve => setTimeout(resolve, 2000));
 
             const limitTxnPayload = buildDemoTxnPayload(cardId, 'TAP', TXN_AMOUNT.toString());
+
+            await attachJsonRequest(testInfo, {
+                url: '/issuance/v1/demoTxn',
+                token: tokenDetails.token,
+                payload: limitTxnPayload,
+                name: 'limit-verification-txn-request'
+            });
+
             const limitTxnResponse = await demoTxnApi.performTransaction(limitTxnPayload, tokenDetails.token);
             const limitTxnBody = await safeParseBody(limitTxnResponse);
+
+            await attachJsonResponse(testInfo, {
+                status: limitTxnResponse.status(),
+                headers: limitTxnResponse.headers(),
+                body: limitTxnBody,
+                name: 'limit-verification-txn-response'
+            });
 
             expect(limitTxnBody?.rc).not.toBe('00');
             console.log(`\n✅ Yearly TAP Amount Limit (₹18,00,000) enforced with RC='${limitTxnBody?.rc}'`);

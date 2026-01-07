@@ -16,6 +16,6 @@ export function buildDemoTxnPayload(
         merchantId: TestDataGenerator.generateRandomDigits(8),
         terminalId: TestDataGenerator.generateRandomDigits(8),
         merchantCategoryCode: TestDataGenerator.generateRandomDigits(4),
-        pin: '0001'
+        pin: '1111'  // Must match the PIN set by AtmPinHelper
     };
 }

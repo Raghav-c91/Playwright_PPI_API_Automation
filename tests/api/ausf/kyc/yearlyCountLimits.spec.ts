@@ -47,7 +47,14 @@ test.describe('AUSF FULL_KYC Yearly Transaction Count Limits', () => {
         const cardholderApi = new CardholderApi(apiClient);
         const walletId = CARD_PROGRAM_WALLET_ID ?? DEFAULT_WALLET_ID;
 
-        const payload = buildCardholderPayload(ORG_ID ?? undefined);
+        // Load Default Client ID
+        const defaults = require('../../../../constants/ausf/defaults.json')[process.env.ENV || 'qa'] || {};
+        const { CLIENT_ID, setClientId } = require('../../../../constants/ausf/org.constants');
+        if (!CLIENT_ID && defaults.DEFAULT_CLIENT_ID) {
+            setClientId(defaults.DEFAULT_CLIENT_ID);
+        }
+
+        const payload = buildCardholderPayload(ORG_ID ?? undefined, { clientId: CLIENT_ID ?? defaults.DEFAULT_CLIENT_ID });
         const mobile = payload.mobile as string;
 
         await attachJsonRequest(testInfo, {
@@ -57,7 +64,7 @@ test.describe('AUSF FULL_KYC Yearly Transaction Count Limits', () => {
             name: 'create-cardholder-request'
         });
 
-        const response = await cardholderApi.createCardholder(payload, adminToken);
+        const response = await cardholderApi.createAusfCardholder(payload, adminToken);
         const body = await safeParseBody(response);
 
         await attachJsonResponse(testInfo, {

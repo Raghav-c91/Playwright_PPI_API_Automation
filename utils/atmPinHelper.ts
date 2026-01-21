@@ -191,6 +191,34 @@ export class AtmPinHelper {
             await page.waitForLoadState('networkidle', { timeout: 30000 });
             await page.waitForTimeout(5000); // Increased from 3s to 5s
 
+            // Select newly created card from dropdown
+            console.log('Selecting newly created card from dropdown...');
+            try {
+                // Click on the card dropdown
+                const cardDropdown = page.locator('//*[@id="active-card-open-select"]');
+                if (await cardDropdown.isVisible({ timeout: 5000 })) {
+                    await cardDropdown.click();
+                    await page.waitForTimeout(1000);
+
+                    // Press down arrow to navigate to the last card (newly created)
+                    // Typically press down arrow 8-9 times to reach the bottom
+                    console.log('Navigating to newly created card (bottom of list)...');
+                    for (let i = 0; i < 10; i++) {
+                        await page.keyboard.press('ArrowDown');
+                        await page.waitForTimeout(200);
+                    }
+
+                    // Press Enter to select the card
+                    await page.keyboard.press('Enter');
+                    await page.waitForTimeout(1000);
+                    console.log('✅ Selected newly created card');
+                } else {
+                    console.log('⚠️ Card dropdown not found, proceeding with default card');
+                }
+            } catch (e) {
+                console.log(`⚠️ Failed to select card from dropdown: ${e}. Proceeding with default card.`);
+            }
+
             console.log('Clicking Set / Reset PIN button...');
 
             // Try multiple button selectors (button text might vary)

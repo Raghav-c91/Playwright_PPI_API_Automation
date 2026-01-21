@@ -116,6 +116,7 @@ export class LoginTokenHelper {
       loggedAdminName: payload?.user?.name,
       orgId: payload?.org?.id,
       loggedAdminType,
+      loggedAdminType,
       payload,
     };
 

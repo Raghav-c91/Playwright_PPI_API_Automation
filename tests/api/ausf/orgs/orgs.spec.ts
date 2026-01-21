@@ -16,10 +16,12 @@ import {
   CARD_PROGRAM_ID,
   CARD_PROGRAM_WALLET_ID,
   VAN_NUMBER,
+  CLIENT_ID,
   setOrgId,
   setCardProgramId,
   setCardProgramWalletId,
   setVanNumber,
+  setClientId,
 } from '../../../../constants/ausf/org.constants';
 import { CARD_ID } from '../../../../constants/ausf/cardholder.constants';
 import {
@@ -40,6 +42,7 @@ import {
   extractWalletId,
   extractVanNumber,
   extractOrgBalance,
+  extractClientId,
 } from './payloads';
 import { DefaultsManager } from '../../../../utils/defaultsManager';
 
@@ -61,7 +64,7 @@ let cardProgramCreated = false;
 let cardProgramWalletCreated = false;
 
 test.describe('Org API', () => {
-  test.describe.configure({ mode: 'serial', timeout: 120000 });
+  test.describe.configure({ timeout: 120000 });
 
   test.beforeAll(async ({ request }) => {
     tokenHelper = new LoginTokenHelper(request);
@@ -70,6 +73,27 @@ test.describe('Org API', () => {
     const issuerTokenHelper = new IssuerTokenHelper(request);
     const issuerTokenDetails = await issuerTokenHelper.fetchIssuerToken('AUSF', undefined, undefined, { useCache: true });
     issuerToken = issuerTokenDetails.token;
+
+    // Load defaults to ensure variables are set if tests are run individually or if state is lost
+    const defaults = DefaultsManager.getDefaults(ENV, 'ausf');
+    if (!ORG_ID && defaults.DEFAULT_ORG_ID) {
+      setOrgId(defaults.DEFAULT_ORG_ID);
+      orgApproved = true; // Assume approved if loading from defaults to allow subsequent tests to run
+      console.log(`Loaded ORG_ID from defaults: ${defaults.DEFAULT_ORG_ID}`);
+    }
+    if (!CLIENT_ID && defaults.DEFAULT_CLIENT_ID) {
+      setClientId(defaults.DEFAULT_CLIENT_ID);
+      console.log(`Loaded CLIENT_ID from defaults: ${defaults.DEFAULT_CLIENT_ID}`);
+    }
+
+    // Load VAN_NUMBER
+    if (!VAN_NUMBER && defaults.DEFAULT_VAN_NUMBER) {
+      setVanNumber(defaults.DEFAULT_VAN_NUMBER);
+      console.log(`Loaded VAN_NUMBER from defaults: ${defaults.DEFAULT_VAN_NUMBER}`);
+    }
+    // Note: VAN_NUMBER might not be in defaults unless validly persisted separately, 
+    // but typically we rely on the specific run's VAN. 
+    // If needed we could persist DEFAULT_VAN_NUMBER but it's not currently standard.
   });
 
   test.beforeEach(async ({ request }) => {
@@ -90,6 +114,7 @@ test.describe('Org API', () => {
     const vanFromPayload = payload.vanNumber as string;
     if (vanFromPayload) {
       setVanNumber(vanFromPayload);
+      DefaultsManager.updateDefaults(ENV, { DEFAULT_VAN_NUMBER: vanFromPayload });
     }
 
     await attachJsonRequest(testInfo, {
@@ -120,12 +145,27 @@ test.describe('Org API', () => {
       });
     }
 
+    // Extract and store Client ID from payload
+    const clientId = extractClientId(payload);
+    if (clientId) {
+      setClientId(clientId);
+      DefaultsManager.updateDefaults(ENV, { DEFAULT_CLIENT_ID: clientId });
+      console.log(`Captured Client ID: ${clientId}`);
+      await testInfo.attach('client-id', {
+        contentType: 'text/plain',
+        body: Buffer.from(clientId, 'utf-8'),
+      });
+    }
+
     // Also try to extract VAN from response (fallback)
     const vanFromResponse = extractVanNumber(body);
     if (vanFromResponse && !vanFromPayload) {
       setVanNumber(vanFromResponse);
+      DefaultsManager.updateDefaults(ENV, { DEFAULT_VAN_NUMBER: vanFromResponse });
     }
   });
+
+
 
   test('should approve AUSF org successfully', async ({ }, testInfo) => {
     if (!ORG_ID) {
@@ -241,9 +281,26 @@ test.describe('Org API', () => {
     });
 
     expect([200, 201, 202]).toContain(orgDetailsResponse.status());
-    const balance = extractOrgBalance(orgDetailsBody);
-    //expect(balance).not.toBeNull();
-    //expect(balance).toBeGreaterThanOrEqual(1010000); // Previous load (1000000) + ecollect (10000)
+
+    // Poll for balance update with retries
+    let balance: number | null = null;
+    let retries = 5;
+    while (retries > 0) {
+      const orgDetailsResponseLoop = await orgApi.getOrgDetails(ORG_ID, tokenDetails.token);
+      const orgDetailsBodyLoop = await safeParseBody(orgDetailsResponseLoop);
+      balance = extractOrgBalance(orgDetailsBodyLoop);
+
+      if (balance !== null && balance >= 1010000) {
+        break;
+      }
+
+      console.log(`Waiting for org balance update... Current: ${balance}, Retries left: ${retries}`);
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      retries--;
+    }
+
+    expect(balance).not.toBeNull();
+    expect(balance).toBeGreaterThanOrEqual(1010000); // Previous load (1000000) + ecollect (10000)
   });
 
   test('should create card program for AUSF org successfully', async ({ }, testInfo) => {
@@ -360,6 +417,103 @@ test.describe('Org API', () => {
         contentType: 'text/plain',
         body: Buffer.from(createdWalletId, 'utf-8'),
       });
+    }
+  });
+
+  test('should fail when creating org with duplicate VAN Number', async ({ }, testInfo) => {
+    // Attempt to reuse VAN_NUMBER usually set by previous test or loaded from defaults
+    if (!VAN_NUMBER) {
+      console.warn('No VAN_NUMBER available to test duplication. Skipping.');
+      test.skip('No VAN_NUMBER available', () => { });
+      return;
+    }
+
+    console.log(`Testing duplicate Org creation with VAN Number: ${VAN_NUMBER}`);
+
+    const payload = buildAusfOrgPayload();
+    // Force duplicate VAN Number
+    payload.vanNumber = VAN_NUMBER;
+
+    await attachJsonRequest(testInfo, {
+      url: '/issuance/v1/orgs/primary/saveOrgDetails',
+      token: tokenDetails.token,
+      payload,
+      name: 'duplicate-van-request'
+    });
+
+    const response = await orgApi.createOrg(payload, tokenDetails.token);
+    const body = await safeParseBody(response);
+
+    await attachJsonResponse(testInfo, {
+      status: response.status(),
+      headers: response.headers(),
+      body,
+      name: 'duplicate-van-response'
+    });
+
+    if (response.status() === 200 || response.status() === 201) {
+      console.error(`ERROR: Duplicate VAN creation succeeded! VAN: ${VAN_NUMBER}`);
+      console.error(`Response Body: ${JSON.stringify(body)}`);
+    }
+
+    // Expecting failure due to duplicate VAN
+    expect(response.status()).not.toBe(200);
+    expect(response.status()).not.toBe(201);
+    expect(response.status()).not.toBe(202);
+
+    if (body && typeof body === 'object') {
+      console.log('Duplicate VAN Error Response:', JSON.stringify(body));
+    }
+  });
+
+  test('should fail when creating org with duplicate Client ID', async ({ }, testInfo) => {
+    // Attempt to reuse CLIENT_ID usually set by previous test or loaded from defaults
+    // Note: If running independently without defaults, this might skip
+    // Note: If running independently without defaults, this might skip
+    let duplicateClientId: string | null | undefined = CLIENT_ID;
+    if (!duplicateClientId) {
+      const defaults = DefaultsManager.getDefaults(ENV, 'ausf');
+      duplicateClientId = defaults.DEFAULT_CLIENT_ID;
+    }
+
+    if (!duplicateClientId) {
+      console.warn('No CLIENT_ID available to test duplication. Skipping.');
+      test.skip('No CLIENT_ID available', () => { });
+      return;
+    }
+
+    console.log(`Testing duplicate Org creation with Client ID: ${duplicateClientId}`);
+
+    const payload = buildAusfOrgPayload();
+    // Force duplicate Client ID
+    if (payload.issuers && Array.isArray(payload.issuers) && payload.issuers.length > 0) {
+      payload.issuers[0].clientId = duplicateClientId;
+    }
+
+    await attachJsonRequest(testInfo, {
+      url: '/issuance/v1/orgs/primary/saveOrgDetails',
+      token: tokenDetails.token,
+      payload,
+      name: 'duplicate-client-id-request'
+    });
+
+    const response = await orgApi.createOrg(payload, tokenDetails.token);
+    const body = await safeParseBody(response);
+
+    await attachJsonResponse(testInfo, {
+      status: response.status(),
+      headers: response.headers(),
+      body,
+      name: 'duplicate-client-id-response'
+    });
+
+    // Expecting failure due to duplicate Client ID
+    expect(response.status()).not.toBe(200);
+    expect(response.status()).not.toBe(201);
+    expect(response.status()).not.toBe(202);
+
+    if (body && typeof body === 'object') {
+      console.log('Duplicate Client ID Error Response:', JSON.stringify(body));
     }
   });
 });

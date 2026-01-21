@@ -44,17 +44,24 @@ test.describe('KYC Per-Transaction Limits', () => {
         const cardLoadApi = new CardLoadApi(apiClient);
         const atmPinHelper = new AtmPinHelper();
 
+        // Load Default Client ID
+        const defaults = require('../../../../constants/ausf/defaults.json')[process.env.ENV || 'qa'] || {};
+        const { CLIENT_ID, setClientId } = require('../../../../constants/ausf/org.constants');
+        if (!CLIENT_ID && defaults.DEFAULT_CLIENT_ID) {
+            setClientId(defaults.DEFAULT_CLIENT_ID);
+        }
+
         // 1. Create Cardholder
-        const payload = buildCardholderPayload(ORG_ID ?? undefined);
+        const payload = buildCardholderPayload(ORG_ID ?? undefined, { clientId: CLIENT_ID ?? defaults.DEFAULT_CLIENT_ID });
 
         await attachJsonRequest(testInfo, {
-            url: '/issuance/v1/cardholders',
+            url: '/issuance/v1/AUSF/cards',
             token: adminToken,
             payload,
-            name: 'create-cardholder-request'
+            name: 'create-cardholder-per-txn-limit-request'
         });
 
-        const response = await cardholderApi.createCardholder(payload, adminToken);
+        const response = await cardholderApi.createAusfCardholder(payload, adminToken);
         const body = await safeParseBody(response);
 
         await attachJsonResponse(testInfo, {

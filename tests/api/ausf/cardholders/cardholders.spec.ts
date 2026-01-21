@@ -15,7 +15,7 @@ let cardholderApi: CardholderApi;
 let apiClient: ApiClient;
 let tokenDetails: LoginTokenDetails;
 
-const endpoint = '/issuance/v1/cardholders';
+const endpoint = '/issuance/v1/AUSF/cards';
 
 test.describe('Cardholder API', () => {
   test.describe.configure({ mode: 'serial' });
@@ -28,18 +28,23 @@ test.describe('Cardholder API', () => {
   test.beforeEach(async ({ request }) => {
     apiClient = new ApiClient(request);
     cardholderApi = new CardholderApi(apiClient);
+    // Load Default Client ID if not set
+    const defaults = require('../../../../constants/ausf/defaults.json')[process.env.ENV || 'qa'] || {};
+    const { CLIENT_ID, setClientId } = require('../../../../constants/ausf/org.constants');
+    if (!CLIENT_ID && defaults.DEFAULT_CLIENT_ID) {
+      setClientId(defaults.DEFAULT_CLIENT_ID);
+    }
   });
 
-  test('should create a cardholder successfully', async ({ }, testInfo) => {
-    const payload = buildCardholderPayload(tokenDetails.orgId);
+  test('should create cardholder successfully', async ({ }, testInfo) => {
+    const payload = buildCardholderPayload();
     await attachJsonRequest(testInfo, {
-      url: endpoint,
+      url: '/issuance/v1/AUSF/cards',
       token: tokenDetails.token,
       payload,
-      name: 'request-debug-log',
     });
 
-    const response = await cardholderApi.createCardholder(payload as Record<string, any>, tokenDetails.token);
+    const response = await cardholderApi.createAusfCardholder(payload as Record<string, any>, tokenDetails.token);
     const body = await safeParseBody(response);
 
     await attachJsonResponse(testInfo, {
@@ -73,7 +78,7 @@ test.describe('Cardholder API', () => {
       payload,
     });
 
-    const response = await cardholderApi.createCardholder(payload as Record<string, any>, tokenDetails.token);
+    const response = await cardholderApi.createAusfCardholder(payload as Record<string, any>, tokenDetails.token);
     const body = await safeParseBody(response);
 
     await attachJsonResponse(testInfo, {
@@ -95,7 +100,7 @@ test.describe('Cardholder API', () => {
       payload,
     });
 
-    const response = await cardholderApi.createCardholder(payload as Record<string, any>, tokenDetails.token);
+    const response = await cardholderApi.createAusfCardholder(payload as Record<string, any>, tokenDetails.token);
     const body = await safeParseBody(response);
 
     await attachJsonResponse(testInfo, {
@@ -121,7 +126,7 @@ test.describe('Cardholder API', () => {
         payload: firstPayload,
         name: 'initial-mobile-request-log',
       });
-      const firstResponse = await cardholderApi.createCardholder(firstPayload as Record<string, any>, tokenDetails.token);
+      const firstResponse = await cardholderApi.createAusfCardholder(firstPayload as Record<string, any>, tokenDetails.token);
       const firstBody = await safeParseBody(firstResponse);
       await attachJsonResponse(testInfo, {
         status: firstResponse.status(),
@@ -133,6 +138,10 @@ test.describe('Cardholder API', () => {
       // Keep latest created card ID available if needed
       if (firstResponse.ok() && firstBody?.cardholderId) setCardId(firstBody.cardholderId);
 
+      // Wait 5 seconds for backend propagation
+      console.log('Waiting 5 seconds before creating duplicate...');
+      await new Promise(resolve => setTimeout(resolve, 5000));
+
       const duplicatePayload = buildCardholderPayload(tokenDetails.orgId, { mobile: duplicateMobile });
       await attachJsonRequest(testInfo, {
         url: endpoint,
@@ -141,7 +150,7 @@ test.describe('Cardholder API', () => {
         name: 'duplicate-mobile-request-log',
       });
 
-      const duplicateResponse = await cardholderApi.createCardholder(duplicatePayload as Record<string, any>, tokenDetails.token);
+      const duplicateResponse = await cardholderApi.createAusfCardholder(duplicatePayload as Record<string, any>, tokenDetails.token);
       const duplicateBody = await safeParseBody(duplicateResponse);
 
       await attachJsonResponse(testInfo, {
@@ -165,7 +174,7 @@ test.describe('Cardholder API', () => {
         payload: duplicateCifIdPayload,
         name: 'initial-cifid-request-log',
       });
-      const firstResponse = await cardholderApi.createCardholder(duplicateCifIdPayload as Record<string, any>, tokenDetails.token);
+      const firstResponse = await cardholderApi.createAusfCardholder(duplicateCifIdPayload as Record<string, any>, tokenDetails.token);
       const firstBody = await safeParseBody(firstResponse);
       await attachJsonResponse(testInfo, {
         status: firstResponse.status(),
@@ -186,7 +195,7 @@ test.describe('Cardholder API', () => {
         name: 'duplicate-cifid-request-log',
       });
 
-      const duplicateResponse = await cardholderApi.createCardholder(duplicatePayload as Record<string, any>, tokenDetails.token);
+      const duplicateResponse = await cardholderApi.createAusfCardholder(duplicatePayload as Record<string, any>, tokenDetails.token);
       const duplicateBody = await safeParseBody(duplicateResponse);
 
       await attachJsonResponse(testInfo, {
@@ -216,7 +225,7 @@ test.describe('Cardholder API', () => {
         name: 'initial-mobile-cif-request-log',
       });
 
-      const initialResponse = await cardholderApi.createCardholder(initialPayload as Record<string, any>, tokenDetails.token);
+      const initialResponse = await cardholderApi.createAusfCardholder(initialPayload as Record<string, any>, tokenDetails.token);
       const initialBody = await safeParseBody(initialResponse);
       await attachJsonResponse(testInfo, {
         status: initialResponse.status(),
@@ -226,6 +235,10 @@ test.describe('Cardholder API', () => {
       });
 
       if (initialResponse.ok() && initialBody?.cardholderId) setCardId(initialBody.cardholderId);
+
+      // Wait 5 seconds for backend propagation
+      console.log('Waiting 5 seconds before creating duplicate (Mobile + CIF)...');
+      await new Promise(resolve => setTimeout(resolve, 5000));
 
       const duplicatePayload = buildCardholderPayload(tokenDetails.orgId, {
         mobile: duplicateMobile,
@@ -238,7 +251,7 @@ test.describe('Cardholder API', () => {
         name: 'duplicate-mobile-cif-request-log',
       });
 
-      const duplicateResponse = await cardholderApi.createCardholder(duplicatePayload as Record<string, any>, tokenDetails.token);
+      const duplicateResponse = await cardholderApi.createAusfCardholder(duplicatePayload as Record<string, any>, tokenDetails.token);
       const duplicateBody = await safeParseBody(duplicateResponse);
       await attachJsonResponse(testInfo, {
         status: duplicateResponse.status(),
@@ -273,7 +286,7 @@ test.describe('Cardholder API', () => {
         name: 'initial-kyc-request-log',
       });
 
-      const initialResponse = await cardholderApi.createCardholder(initialPayload as Record<string, any>, tokenDetails.token);
+      const initialResponse = await cardholderApi.createAusfCardholder(initialPayload as Record<string, any>, tokenDetails.token);
       const initialBody = await safeParseBody(initialResponse);
 
       await attachJsonResponse(testInfo, {
@@ -298,7 +311,7 @@ test.describe('Cardholder API', () => {
         name: 'duplicate-kyc-request-log',
       });
 
-      const duplicateResponse = await cardholderApi.createCardholder(duplicatePayload as Record<string, any>, tokenDetails.token);
+      const duplicateResponse = await cardholderApi.createAusfCardholder(duplicatePayload as Record<string, any>, tokenDetails.token);
       const duplicateBody = await safeParseBody(duplicateResponse);
 
       await attachJsonResponse(testInfo, {

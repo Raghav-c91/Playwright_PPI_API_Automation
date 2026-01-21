@@ -1,5 +1,5 @@
 import { TestDataGenerator } from '../../../../utils/testDataGenerator';
-import { ORG_ID, CARD_PROGRAM_ID, CARD_PROGRAM_WALLET_ID } from '../../../../constants/ausf/org.constants';
+import { ORG_ID, CARD_PROGRAM_ID, CARD_PROGRAM_WALLET_ID, CLIENT_ID } from '../../../../constants/ausf/org.constants';
 import {
   DEFAULT_ORG_ID,
   DEFAULT_CARD_PROGRAM_ID,
@@ -23,6 +23,7 @@ export interface CardholderPayload extends Record<string, unknown> {
   addresses?: Array<Record<string, unknown>>;
   metaData?: Record<string, unknown>;
   kyc?: Record<string, unknown>;
+  clientId?: string;
 }
 
 export interface CardholderPayloadOverrides {
@@ -41,11 +42,12 @@ export interface CardholderPayloadOverrides {
   addresses?: Array<Record<string, unknown>> | null;
   metaData?: Record<string, unknown> | null;
   kyc?: Record<string, unknown> | null;
+  clientId?: string | null;
 }
 
 export function buildCardholderPayload(orgId?: string, overrides: CardholderPayloadOverrides = {}): CardholderPayload {
   const fullName = `Auto ${TestDataGenerator.generateAlphaString(5)}`;
-  const mobile = TestDataGenerator.generateValidMobileNumber();
+  const mobile = "6361151465"//TestDataGenerator.generateValidMobileNumber();
   const email = TestDataGenerator.generateRandomEmail();
   const nameOnCard = `Card ${TestDataGenerator.generateAlphaString(5)}`;
   const dateOfBirth = TestDataGenerator.generateRandomDOB();
@@ -54,8 +56,10 @@ export function buildCardholderPayload(orgId?: string, overrides: CardholderPayl
   const resolvedOrgId = orgId ?? ORG_ID ?? DEFAULT_ORG_ID;
   const resolvedCardProgramId = CARD_PROGRAM_ID ?? DEFAULT_CARD_PROGRAM_ID;
   const resolvedWalletId = CARD_PROGRAM_WALLET_ID ?? DEFAULT_WALLET_ID;
+  const resolvedClientId = overrides.clientId || CLIENT_ID;
 
   const payload: CardholderPayload = {
+    clientId: resolvedClientId || undefined,
     orgId: resolvedOrgId,
     cardProgramId: resolvedCardProgramId,
     fullName,
@@ -65,6 +69,7 @@ export function buildCardholderPayload(orgId?: string, overrides: CardholderPayl
     dateOfBirth,
     gender,
     cardMode: 'PHYSICAL_NAMED_CARD',
+    //kitNumber: '260003102419',
     printNamedCardBeforeKyc: false,
     cifId,
     addresses: [
@@ -98,7 +103,7 @@ export function buildCardholderPayload(orgId?: string, overrides: CardholderPayl
 
   Object.entries(overrides).forEach(([key, value]) => {
     if (value === null) {
-      delete payload[key as keyof CardholderPayload];
+      delete (payload as Record<string, unknown>)[key];
     } else if (value !== undefined) {
       (payload as Record<string, unknown>)[key] = value;
     }

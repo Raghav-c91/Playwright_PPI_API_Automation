@@ -29,6 +29,13 @@ test.describe('AUSF Beneficiary Workflow', () => {
     test.beforeAll(async ({ request }) => {
         tokenHelper = new LoginTokenHelper(request);
         tokenDetails = await tokenHelper.fetchLoginToken(undefined, { useCache: true });
+
+        // Load Default Client ID if not set
+        const defaults = require('../../../../constants/ausf/defaults.json')[process.env.ENV || 'qa'] || {};
+        const { CLIENT_ID, setClientId } = require('../../../../constants/ausf/org.constants');
+        if (!CLIENT_ID && defaults.DEFAULT_CLIENT_ID) {
+            setClientId(defaults.DEFAULT_CLIENT_ID);
+        }
     });
 
     test.beforeEach(async ({ request }) => {
@@ -40,16 +47,19 @@ test.describe('AUSF Beneficiary Workflow', () => {
     test('should create cardholder and add beneficiaries successfully', async ({ request }, testInfo) => {
         // 1. Create Cardholder
         const cardholderPayload = buildCardholderPayload(DEFAULT_ORG_ID);
-        await attachJsonRequest(testInfo, { url: '/issuance/v1/cardholders', token: tokenDetails.token, payload: cardholderPayload });
+        await attachJsonRequest(testInfo, { url: '/issuance/v1/AUSF/cards', token: tokenDetails.token, payload: cardholderPayload });
 
-        const createResponse = await cardholderApi.createCardholder(cardholderPayload as any, tokenDetails.token);
+        const createResponse = await cardholderApi.createAusfCardholder(cardholderPayload as any, tokenDetails.token);
         const createBody = await safeParseBody(createResponse);
         await attachJsonResponse(testInfo, { status: createResponse.status(), headers: createResponse.headers(), body: createBody });
 
         expect([200, 201, 202]).toContain(createResponse.status());
 
-        const id = (createBody as any)?.cardholderId ?? (createBody as any)?.cardId;
-        if (id) setCardId(id);
+        const cardId = (createBody as any)?.cardholderId ?? (createBody as any)?.cardId;
+        if (cardId) setCardId(cardId);
+        if (!cardId) {
+            throw new Error('Card ID not found in cardholder creation response');
+        }
 
         const cardholderMobile = (createBody as any).mobile || (cardholderPayload as any).mobile;
         if (cardholderMobile) {
@@ -83,7 +93,8 @@ test.describe('AUSF Beneficiary Workflow', () => {
                 "otp": "1111",
                 "otpReference": "OTPBLOCKED",
                 "bankName": "AUSF BANK",
-                "orgId": DEFAULT_ORG_ID
+                "orgId": DEFAULT_ORG_ID,
+                "cardId": cardId
             };
 
             await attachJsonRequest(testInfo, {
@@ -118,7 +129,8 @@ test.describe('AUSF Beneficiary Workflow', () => {
             "otp": "1111",
             "otpReference": "OTPBLOCKED",
             "bankName": "AUSF BANK",
-            "orgId": DEFAULT_ORG_ID
+            "orgId": DEFAULT_ORG_ID,
+            "cardId": cardId
         };
 
         await attachJsonRequest(testInfo, {

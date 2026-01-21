@@ -27,22 +27,35 @@ test.describe('KYC Load Limits', () => {
         const issuerHelper = new IssuerTokenHelper(request);
         const issuerDetails = await issuerHelper.fetchIssuerToken('AUSF', undefined, undefined, { useCache: true });
         issuerToken = issuerDetails.token;
+        // Load Default Client ID
+        const defaults = require('../../../../constants/ausf/defaults.json')[process.env.ENV || 'qa'] || {};
+        const { CLIENT_ID, setClientId } = require('../../../../constants/ausf/org.constants');
+        if (!CLIENT_ID && defaults.DEFAULT_CLIENT_ID) {
+            setClientId(defaults.DEFAULT_CLIENT_ID);
+        }
     });
 
     async function createCardholderAndGetId(request: any, testInfo: any): Promise<string> {
         const apiClient = new ApiClient(request);
         const cardholderApi = new CardholderApi(apiClient);
 
-        const payload = buildCardholderPayload(ORG_ID ?? undefined);
+        // Load Default Client ID
+        const defaults = require('../../../../constants/ausf/defaults.json')[process.env.ENV || 'qa'] || {};
+        const { CLIENT_ID, setClientId } = require('../../../../constants/ausf/org.constants');
+        if (!CLIENT_ID && defaults.DEFAULT_CLIENT_ID) {
+            setClientId(defaults.DEFAULT_CLIENT_ID);
+        }
+
+        const payload = buildCardholderPayload(ORG_ID ?? undefined, { clientId: CLIENT_ID ?? defaults.DEFAULT_CLIENT_ID });
 
         await attachJsonRequest(testInfo, {
-            url: '/issuance/v1/cardholders',
+            url: '/issuance/v1/AUSF/cards',
             token: adminToken,
             payload,
             name: 'create-cardholder-request'
         });
 
-        const response = await cardholderApi.createCardholder(payload, adminToken);
+        const response = await cardholderApi.createAusfCardholder(payload, adminToken);
         const body = await safeParseBody(response);
 
         await attachJsonResponse(testInfo, {

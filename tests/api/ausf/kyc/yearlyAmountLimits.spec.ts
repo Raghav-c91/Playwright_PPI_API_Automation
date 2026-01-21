@@ -47,17 +47,25 @@ test.describe('AUSF FULL_KYC Yearly Amount Limits', () => {
         const cardLoadApi = new CardLoadApi(apiClient);
 
         // Create cardholder with FULL KYC
-        const payload = buildCardholderPayload(ORG_ID ?? undefined);
+        // Load Default Client ID
+        const defaults = require('../../../../constants/ausf/defaults.json')[process.env.ENV || 'qa'] || {};
+        const { CLIENT_ID, setClientId } = require('../../../../constants/ausf/org.constants');
+        if (!CLIENT_ID && defaults.DEFAULT_CLIENT_ID) {
+            setClientId(defaults.DEFAULT_CLIENT_ID);
+        }
+
+        // Create cardholder with FULL KYC
+        const payload = buildCardholderPayload(ORG_ID ?? undefined, { clientId: CLIENT_ID ?? defaults.DEFAULT_CLIENT_ID });
         const mobile = payload.mobile as string;
 
         await attachJsonRequest(testInfo, {
-            url: '/issuance/v1/cardholders',
+            url: '/issuance/v1/AUSF/cards',
             token: tokenDetails.token,
             payload,
-            name: 'create-cardholder-request'
+            name: 'create-cardholder-yearly-limit-request'
         });
 
-        const response = await cardholderApi.createCardholder(payload, tokenDetails.token);
+        const response = await cardholderApi.createAusfCardholder(payload, tokenDetails.token);
         const body = await safeParseBody(response);
 
         await attachJsonResponse(testInfo, {

@@ -10,6 +10,9 @@ interface DefaultValues {
     DEFAULT_NO_KYC_NCMC_WALLET_ID?: string;
     MIN_KYC_CARD_ID?: string;
     FULL_KYC_CARD_ID?: string;
+    DEFAULT_SUB_ORG_ID?: string;
+    DEFAULT_CLIENT_ID?: string;
+    DEFAULT_SUB_ORG_CLIENT_ID?: string;
 }
 
 interface DefaultsData {

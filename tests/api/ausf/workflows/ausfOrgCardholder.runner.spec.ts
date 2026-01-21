@@ -310,7 +310,7 @@ test.describe('AUSF Setup Workflow', () => {
       name: 'cardholder-request-debug-log',
     });
 
-    const cardholderResponse = await cardholderApi.createCardholder(cardholderPayload as Record<string, any>, tokenDetails.token);
+    const cardholderResponse = await cardholderApi.createAusfCardholder(cardholderPayload as Record<string, any>, tokenDetails.token);
     const cardholderBody = await safeParseBody(cardholderResponse);
 
     await attachJsonResponse(testInfo, {

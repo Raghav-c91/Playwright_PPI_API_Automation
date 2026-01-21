@@ -4,6 +4,8 @@ import { CardholderApi } from '../../../../apis/cardholders';
 import { BeneficiaryApi } from '../../../../apis/beneficiary';
 import { CardLoadApi } from '../../../../apis/cardLoad';
 import { CardsApi } from '../../../../apis/cards';
+import { CardBackdateApi } from '../../../../apis/cardBackdate';
+import { CardFlagsApi } from '../../../../apis/cardFlags';
 import { LoginTokenHelper, LoginTokenDetails } from '../../../../utils/loginTokenHelper';
 import { IssuerTokenHelper } from '../../../../utils/issuerTokenHelper';
 import { CardholderAuthHelper } from '../../../../utils/cardholderAuthHelper';
@@ -35,6 +37,13 @@ test.describe('AUSF IMPS Transaction Workflow', () => {
     test.beforeAll(async ({ request }) => {
         tokenHelper = new LoginTokenHelper(request);
         adminTokenDetails = await tokenHelper.fetchLoginToken(undefined, { useCache: true });
+
+        // Load Default Client ID
+        const defaults = require('../../../../constants/ausf/defaults.json')[process.env.ENV || 'qa'] || {};
+        const { CLIENT_ID, setClientId } = require('../../../../constants/ausf/org.constants');
+        if (!CLIENT_ID && defaults.DEFAULT_CLIENT_ID) {
+            setClientId(defaults.DEFAULT_CLIENT_ID);
+        }
     });
 
     test.beforeEach(async ({ request }) => {
@@ -68,7 +77,7 @@ test.describe('AUSF IMPS Transaction Workflow', () => {
             name: 'create-cardholder-request'
         });
 
-        const createResponse = await cardholderApi.createCardholder(cardholderPayload as any, adminTokenDetails.token);
+        const createResponse = await cardholderApi.createAusfCardholder(cardholderPayload as any, adminTokenDetails.token);
         const createBody = await safeParseBody(createResponse);
         await attachJsonResponse(testInfo, {
             status: createResponse.status(),
@@ -180,7 +189,7 @@ test.describe('AUSF IMPS Transaction Workflow', () => {
             }
         });
 
-        const createResponse = await cardholderApi.createCardholder(cardholderPayload as any, adminTokenDetails.token);
+        const createResponse = await cardholderApi.createAusfCardholder(cardholderPayload as any, adminTokenDetails.token);
         const createBody = await safeParseBody(createResponse);
         expect([200, 201, 202]).toContain(createResponse.status());
 
@@ -199,6 +208,22 @@ test.describe('AUSF IMPS Transaction Workflow', () => {
         const atmPinHelper = new AtmPinHelper(process.env.ENV || 'sb');
         await atmPinHelper.setupMpinOnly(cardholderMobile);
         await new Promise(resolve => setTimeout(resolve, 5000));
+
+        const cardFlagsApi = new CardFlagsApi(apiClient);
+        const cardBackdateApi = new CardBackdateApi(apiClient);
+
+        // Enable all flags for the card
+        const flagsPayload = CardFlagsApi.buildEnableAllFlagsPayload(cardId);
+        await cardFlagsApi.updateCardFlags(flagsPayload, adminTokenDetails.token);
+        console.log(`✅ Enabled all flags for card`);
+        await new Promise(resolve => setTimeout(resolve, 2000));
+
+        // Bypass IMPS cooling period (6hrs) by backdating card activation
+        console.log('Backdating card to bypass 6hr IMPS cooling period...');
+        const backdatePayload = CardBackdateApi.buildBackdatePayload(7, 'IMPS Cooling Period Bypass');
+        await cardBackdateApi.backdateCard(cardId, backdatePayload, adminTokenDetails.token);
+        await new Promise(resolve => setTimeout(resolve, 2000));
+        console.log(`✅ Card backdated by 7 hours`);
 
         // Step 3: Load Card with ₹100,000
         console.log('=== Step 3: Loading Card with ₹100,000 ===');
@@ -221,6 +246,10 @@ test.describe('AUSF IMPS Transaction Workflow', () => {
             body: loadBody,
             name: 'card-load-response'
         });
+
+        // Log response details for debugging
+        console.log('Card Load Response Status:', loadResponse.status());
+        console.log('Card Load Response Body:', JSON.stringify(loadBody, null, 2));
 
         expect([200, 201, 202]).toContain(loadResponse.status());
         console.log('Card loaded successfully');

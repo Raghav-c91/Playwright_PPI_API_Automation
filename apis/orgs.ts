@@ -42,5 +42,20 @@ export class OrgApi {
       },
     });
   }
+
+  /**
+   * Create a sub-organization under an existing organization
+   * @param payload - Sub-org creation payload
+   * @param token - Authentication token
+   * @returns API response with created sub-org details
+   */
+  async createSubOrg(payload: Record<string, unknown>, token: string): Promise<APIResponse> {
+    return await this.client.post('/issuance/v1/orgs/primary/saveSubOrgDetails', payload, {
+      timeout: 60000,
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+  }
 }
 

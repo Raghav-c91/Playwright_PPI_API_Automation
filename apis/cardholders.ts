@@ -15,6 +15,15 @@ export class CardholderApi {
     });
   }
 
+  async createAusfCardholder(payload: Record<string, any>, token: string): Promise<APIResponse> {
+    return await this.client.post('/issuance/v1/AUSF/cards', payload, {
+      timeout: 60000,
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+  }
+
   async fetchCardholderDetails(cardholderId: string, token: string): Promise<APIResponse> {
     return await this.client.get(`${this.endpoint}/${cardholderId}`, {
       timeout: 60000,

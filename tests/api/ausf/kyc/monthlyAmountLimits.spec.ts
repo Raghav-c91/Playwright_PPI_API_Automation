@@ -47,6 +47,13 @@ test.describe('AUSF Monthly Amount Limits', () => {
         const issuerHelper = new IssuerTokenHelper(request);
         const issuerDetails = await issuerHelper.fetchIssuerToken('AUSF', undefined, undefined, { useCache: true });
         issuerToken = issuerDetails.token;
+
+        // Load Default Client ID
+        const defaults = require('../../../../constants/ausf/defaults.json')[process.env.ENV || 'qa'] || {};
+        const { CLIENT_ID, setClientId } = require('../../../../constants/ausf/org.constants');
+        if (!CLIENT_ID && defaults.DEFAULT_CLIENT_ID) {
+            setClientId(defaults.DEFAULT_CLIENT_ID);
+        }
     });
 
     /**
@@ -58,7 +65,14 @@ test.describe('AUSF Monthly Amount Limits', () => {
         const cardFlagsApi = new CardFlagsApi(apiClient);
         const cardsApi = new CardsApi(apiClient);
 
-        const payload = buildCardholderPayload(ORG_ID ?? undefined);
+        // Load Default Client ID
+        const defaults = require('../../../../constants/ausf/defaults.json')[process.env.ENV || 'qa'] || {};
+        const { CLIENT_ID, setClientId } = require('../../../../constants/ausf/org.constants');
+        if (!CLIENT_ID && defaults.DEFAULT_CLIENT_ID) {
+            setClientId(defaults.DEFAULT_CLIENT_ID);
+        }
+
+        const payload = buildCardholderPayload(ORG_ID ?? undefined, { clientId: CLIENT_ID ?? defaults.DEFAULT_CLIENT_ID });
         let cardId: string | undefined;
         let retries = 0;
 
@@ -66,18 +80,18 @@ test.describe('AUSF Monthly Amount Limits', () => {
             if (retries > 0) {
                 console.log(`⚠️ Card creation failed (Attempt ${retries + 1}/3). Retrying in 5s...`);
                 await new Promise(resolve => setTimeout(resolve, 5000));
-                const newPayload = buildCardholderPayload(ORG_ID ?? undefined);
+                const newPayload = buildCardholderPayload(ORG_ID ?? undefined, { clientId: CLIENT_ID ?? defaults.DEFAULT_CLIENT_ID });
                 Object.assign(payload, newPayload);
             }
 
             await attachJsonRequest(testInfo, {
-                url: '/issuance/v1/cardholders',
+                url: '/issuance/v1/AUSF/cards',
                 token: adminToken,
                 payload,
-                name: 'create-cardholder-request'
+                name: 'create-cardholder-monthly-limit-request'
             });
 
-            const response = await cardholderApi.createCardholder(payload, adminToken);
+            const response = await cardholderApi.createAusfCardholder(payload, adminToken);
             const body = await safeParseBody(response);
 
             await attachJsonResponse(testInfo, {

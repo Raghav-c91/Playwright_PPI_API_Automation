@@ -48,6 +48,13 @@ test.describe('AUSF IMPS Transaction COUNT Limits', () => {
         const issuerHelper = new IssuerTokenHelper(request);
         const issuerDetails = await issuerHelper.fetchIssuerToken('AUSF', undefined, undefined, { useCache: true });
         issuerToken = issuerDetails.token;
+
+        // Load Default Client ID
+        const defaults = require('../../../../constants/ausf/defaults.json')[process.env.ENV || 'qa'] || {};
+        const { CLIENT_ID, setClientId } = require('../../../../constants/ausf/org.constants');
+        if (!CLIENT_ID && defaults.DEFAULT_CLIENT_ID) {
+            setClientId(defaults.DEFAULT_CLIENT_ID);
+        }
     });
 
     /**
@@ -66,7 +73,13 @@ test.describe('AUSF IMPS Transaction COUNT Limits', () => {
         const cardFlagsApi = new CardFlagsApi(apiClient);
 
         // Create cardholder with zero balance
+        // Load Client ID
+        const defaults = require('../../../../constants/ausf/defaults.json')[process.env.ENV || 'qa'] || {};
+        const { CLIENT_ID } = require('../../../../constants/ausf/org.constants');
+
+        // Create cardholder with zero balance
         const payload = buildCardholderPayload(ORG_ID ?? undefined, {
+            clientId: CLIENT_ID ?? defaults.DEFAULT_CLIENT_ID,
             metaData: {
                 walletsInitBalance: [
                     {
@@ -77,7 +90,7 @@ test.describe('AUSF IMPS Transaction COUNT Limits', () => {
             }
         });
 
-        const response = await cardholderApi.createCardholder(payload, adminToken);
+        const response = await cardholderApi.createAusfCardholder(payload, adminToken);
         expect(response.status()).toBe(200);
         const body = await safeParseBody(response);
 

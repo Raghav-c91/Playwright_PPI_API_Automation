@@ -3,7 +3,7 @@ import { AUSF_ISSUER_CODE, AUSF_ISSUER_PROGRAM_ID } from '../../../../constants/
 
 export function buildAusfOrgPayload(): Record<string, unknown> {
   const uniqueSuffix = TestDataGenerator.generateRandomString(6).toLowerCase();
-  const businessName = `Auto Org ${uniqueSuffix}`;
+  const businessName = `AUSF Auto Org ${uniqueSuffix}`;
   return {
     org: {
       name: `AUSF-org-${uniqueSuffix}`,
@@ -22,7 +22,7 @@ export function buildAusfOrgPayload(): Record<string, unknown> {
         issuerCode: AUSF_ISSUER_CODE,
         issuerAccountNumber: '2111249633995641',
         issuerAccountIFSC: 'SBIN0070001',
-        clientId: 'A2344',//New changes for ausf
+        clientId: TestDataGenerator.generateRandomDigits(5),//New changes for ausf
         physicalGiftCardBusinessName: null,
         virtualGiftCardBusinessName: null,
         issuerAccountType: 'SAVING_ACCOUNT',
@@ -45,7 +45,7 @@ export function buildAusfOrgPayload(): Record<string, unknown> {
     walletBased: false,
     visible: false,
     brandTag: "",
-    vanNumber: 'ZAGLE002PS'//TestDataGenerator.generateRandomDigits(11) //New changes for ausf
+    vanNumber: TestDataGenerator.generateRandomDigits(11) //New changes for ausf
   };
 }
 
@@ -220,3 +220,69 @@ export function extractOrgBalance(body: unknown, issuerCode: string = 'AUSF'): n
   return null;
 }
 
+export function buildAusfSubOrgPayload(parentOrgId: string): Record<string, unknown> {
+  const uniqueSuffix = TestDataGenerator.generateRandomString(6).toLowerCase();
+  return {
+    org: {
+      name: `Sub_Org_AUSF_${uniqueSuffix}`,
+      displayName: `AUSF_SubOrg${uniqueSuffix}`,
+      description: `Automated Sub-Org ${uniqueSuffix}`,
+      businessType: 'PRIVATE',
+      parentOrgId: parentOrgId,
+      orgCategory: 'BUSINESS',
+    },
+    admin: {
+      name: `adminSubOrg${uniqueSuffix}`,
+      mobile: TestDataGenerator.generateMobileWithCountryCode(),
+      email: TestDataGenerator.generateRandomEmail('ausf-suborg'),
+    },
+    issuers: [
+      {
+        issuerCode: AUSF_ISSUER_CODE,
+        issuerAccountNumber: '2111249633995645',
+        issuerAccountIFSC: 'SBIN0070002',
+        clientId: TestDataGenerator.generateRandomDigits(5),
+        physicalGiftCardBusinessName: null,
+        virtualGiftCardBusinessName: null,
+        issuerAccountType: 'SAVING_ACCOUNT',
+      },
+    ],
+    addresses: [
+      {
+        addressType: 'REGISTERED_ADDRESS',
+        address1: `Address line 1 ${uniqueSuffix}`,
+        address2: `Address line 2 ${uniqueSuffix}`,
+        city: 'Automated City',
+        countryISOCode: 'IND',
+        pinCode: TestDataGenerator.generatePincode(),
+        state: 'Automated State',
+        landmark: '',
+      },
+    ],
+    documents: [],
+    branchId: null,
+    walletBased: false,
+    visible: false,
+    brandTag: '',
+    vanNumber: TestDataGenerator.generateRandomDigits(11).toUpperCase(),
+  };
+}
+
+export function extractClientId(body: unknown): string | null {
+  if (!body || typeof body !== 'object') {
+    return null;
+  }
+
+  const data = body as Record<string, any>;
+  const issuers = data.issuers as Array<Record<string, any>> | undefined;
+
+  if (Array.isArray(issuers) && issuers.length > 0) {
+    return issuers[0].clientId || null;
+  }
+
+  // Also check if it's inside 'org' object if structure differs
+  const org = data.org as Record<string, any> | undefined;
+  // If needed, check deeper paths. For now, top-level issuers array is where we put it in payload.
+
+  return null;
+}

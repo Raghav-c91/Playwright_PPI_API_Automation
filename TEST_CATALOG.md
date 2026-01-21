@@ -6,8 +6,8 @@ This document provides a comprehensive overview of all test suites available for
 
 | Issuer | Test Files | Status |
 |:-------|:----------:|:------:|
-| **AUSF** | 14 | ✅ Complete |
-| **CSC** | 7 | ✅ Complete |
+| **AUSF** | 15 | ✅ Complete |
+| **CSC** | 11 | ✅ Complete |
 | **IOB** | 4 | 🔄 In Progress |
 | **Junio** | 1 | ✅ Complete |
 
@@ -19,6 +19,7 @@ This document provides a comprehensive overview of all test suites available for
 |:----------|:------------|:----------:|
 | `workflows/ausfOrgCardholder.runner.spec.ts` | End-to-End Setup: Org, Card Program, Wallet, Cardholder, ATM PIN | 8 |
 | `orgs/orgs.spec.ts` | Org Management: creation, approval, money load | 8 |
+| `orgs/suborg.spec.ts` | Sub-Organization Management | TBD |
 | `cardholders/cardholders.spec.ts` | Cardholder validation: creation, missing fields, duplicates | 7 |
 | `cardholders/cardOperations.spec.ts` | Card Operations: Unload, Lock/Unlock, Block, Replace | 4 |
 | `beneficiary/beneficiary.spec.ts` | Beneficiary management: add, limit (max 3) | 2 |
@@ -42,10 +43,13 @@ This document provides a comprehensive overview of all test suites available for
 |:----------|:------------|:----------:|
 | `orgs/orgs.spec.ts` | Org Management: creation, approval, No KYC NCMC Setup | 7 |
 | `customers/customercard.spec.ts` | Customer & Card creation (Full KYC, Min KYC, No KYC NCMC) | 5 |
+| `beneficiary/beneficiary.spec.ts` | Beneficiary management: add, limit (max 3) | 2 |
 | `transactions/demoTransactions.spec.ts` | Transactions & Monthly limits: ECOM, POS, TAP, ATM | 10+ |
-| `kyc/loadLimits.spec.ts` | Load limits: daily amount & count | 2 |
+| `kyc/dailyLimits.spec.ts` | Daily transaction limits | TBD |
+| `kyc/perTransactionLimits.spec.ts` | Per-transaction amount limits | TBD |
 | `kyc/monthlyLimits.spec.ts` | Monthly count limits (99 txns) | 4 |
 | `kyc/yearlyLimits.spec.ts` | Yearly limits | 4 |
+| `kyc/noKycNcmcLimits.spec.ts` | No KYC NCMC specific limits | TBD |
 | `kyc/customerIssuerRules.spec.ts` | Customer Issuer Rules: Velocity & Transaction Limits | 1 |
 
 ---

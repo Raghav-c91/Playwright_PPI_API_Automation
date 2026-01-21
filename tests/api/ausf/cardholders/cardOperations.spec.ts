@@ -31,6 +31,14 @@ test.describe('Card Operations', () => {
         const issuerHelper = new IssuerTokenHelper(request);
         const issuerDetails = await issuerHelper.fetchIssuerToken('AUSF', undefined, undefined, { useCache: true });
         issuerToken = issuerDetails.token;
+
+        // Load Default Client ID if not set (for independent runs)
+        const defaults = require('../../../../constants/ausf/defaults.json')[process.env.ENV || 'qa'] || {};
+        const { CLIENT_ID, setClientId } = require('../../../../constants/ausf/org.constants');
+        if (!CLIENT_ID && defaults.DEFAULT_CLIENT_ID) {
+            setClientId(defaults.DEFAULT_CLIENT_ID);
+            console.log(`Loaded DEFAULT_CLIENT_ID from defaults: ${defaults.DEFAULT_CLIENT_ID}`);
+        }
     });
 
     async function createAndLoadCard(request: any, loadAmount: string = '10000', testInfo?: any): Promise<{ cardId: string, walletId: string }> {
@@ -59,7 +67,7 @@ test.describe('Card Operations', () => {
                     });
                 }
 
-                const response = await cardholderApi.createCardholder(payload, adminToken);
+                const response = await cardholderApi.createAusfCardholder(payload, adminToken);
                 const body = await safeParseBody(response);
 
                 // Log Response

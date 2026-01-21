@@ -11,7 +11,11 @@ import { DemoTransactionApi } from '../../../../apis/demoTransactions';
 import { AtmPinHelper } from '../../../../utils/atmPinHelper';
 import { buildDemoTxnPayload, TXN_TYPES } from './payloadBuilder';
 import { buildCardholderPayload, buildCardLoadPayload } from '../cardholders/payloadBuilder';
-import { safeParseBody } from '../../helpers/apiTestUtils';
+import {
+  safeParseBody,
+  attachJsonRequest,
+  attachJsonResponse,
+} from '../../helpers/apiTestUtils';
 import { ORG_ID, CARD_PROGRAM_WALLET_ID } from '../../../../constants/ausf/org.constants';
 import { DEFAULT_WALLET_ID } from '../../../../constants/ausf/defaults';
 
@@ -46,23 +50,29 @@ test.describe('AUSF Demo Transactions', () => {
       const cardholderApi = new CardholderApi(apiClient);
 
       // Create cardholder with FULL KYC
-      const payload = buildCardholderPayload(ORG_ID ?? undefined);
+      // Load Default Client ID
+      const defaults = require('../../../../constants/ausf/defaults.json')[process.env.ENV || 'qa'] || {};
+      const { CLIENT_ID, setClientId } = require('../../../../constants/ausf/org.constants');
+      if (!CLIENT_ID && defaults.DEFAULT_CLIENT_ID) {
+        setClientId(defaults.DEFAULT_CLIENT_ID);
+      }
 
-      await testInfo.attach('cardholder-request', {
-        contentType: 'application/json',
-        body: Buffer.from(JSON.stringify(payload, null, 2), 'utf-8'),
+      const payload = buildCardholderPayload();
+      await attachJsonRequest(testInfo, {
+        url: '/issuance/v1/AUSF/cards',
+        token: adminToken,
+        payload,
       });
 
-      const response = await cardholderApi.createCardholder(payload, adminToken);
+
+
+      const response = await cardholderApi.createAusfCardholder(payload, adminToken);
       const body = await safeParseBody(response);
 
-      await testInfo.attach('cardholder-response', {
-        contentType: 'application/json',
-        body: Buffer.from(JSON.stringify({
-          status: response.status(),
-          headers: response.headers(),
-          body,
-        }, null, 2), 'utf-8'),
+      await attachJsonResponse(testInfo, {
+        status: response.status(),
+        headers: response.headers(),
+        body,
       });
 
       expect(response.status()).toBe(200);
@@ -82,6 +92,7 @@ test.describe('AUSF Demo Transactions', () => {
       console.log(`✓ Created Cardholder: ${mobile}, Card ID: ${cardId}`);
 
       // Wait for backend propagation
+      console.log('Waiting 10 seconds for card activation/backend propagation...');
       await new Promise(resolve => setTimeout(resolve, 10000));
     });
 

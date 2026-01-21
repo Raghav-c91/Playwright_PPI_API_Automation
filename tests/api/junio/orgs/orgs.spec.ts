@@ -89,7 +89,7 @@ test.describe('Junio Org API', () => {
         const createdOrgId = extractOrgId(body);
         if (createdOrgId) {
             setOrgId(createdOrgId);
-            DefaultsManager.updateDefaults(ENV, { DEFAULT_ORG_ID: createdOrgId });
+            DefaultsManager.updateDefaults(ENV, { DEFAULT_ORG_ID: createdOrgId }, 'junio');
             await testInfo.attach('created-org-id', {
                 contentType: 'text/plain',
                 body: Buffer.from(createdOrgId, 'utf-8'),
@@ -202,7 +202,7 @@ test.describe('Junio Org API', () => {
         const createdCardProgramId = extractCardProgramId(body);
         if (createdCardProgramId) {
             setCardProgramId(createdCardProgramId);
-            DefaultsManager.updateDefaults(ENV, { DEFAULT_CARD_PROGRAM_ID: createdCardProgramId });
+            DefaultsManager.updateDefaults(ENV, { DEFAULT_CARD_PROGRAM_ID: createdCardProgramId }, 'junio');
             cardProgramCreated = true;
             await testInfo.attach('created-card-program-id', {
                 contentType: 'text/plain',
@@ -278,7 +278,7 @@ test.describe('Junio Org API', () => {
         const createdWalletId = extractWalletId(body);
         if (createdWalletId) {
             setCardProgramWalletId(createdWalletId);
-            DefaultsManager.updateDefaults(ENV, { DEFAULT_WALLET_ID: createdWalletId });
+            DefaultsManager.updateDefaults(ENV, { DEFAULT_WALLET_ID: createdWalletId }, 'junio');
             cardProgramWalletCreated = true;
             await testInfo.attach('created-card-program-wallet-id', {
                 contentType: 'text/plain',

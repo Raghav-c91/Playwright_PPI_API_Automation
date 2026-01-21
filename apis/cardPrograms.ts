@@ -33,5 +33,24 @@ export class CardProgramApi {
       timeout: 60000
     });
   }
+
+  /**
+   * Associate a card program with an organization (typically for sub-orgs)
+   * @param orgId - The organization ID to associate the card program with
+   * @param cardProgramId - The card program ID to associate
+   * @param token - Authentication token
+   * @returns API response
+   */
+  async associateCardProgram(orgId: string, cardProgramId: string, token: string): Promise<APIResponse> {
+    return await this.client.post(`${this.endpoint}/associate`,
+      { orgId, cardProgramId },
+      {
+        timeout: 60000,
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
+  }
 }
 

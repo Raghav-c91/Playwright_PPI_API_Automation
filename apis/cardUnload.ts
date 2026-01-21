@@ -49,7 +49,7 @@ export class CardUnloadApi {
         // Generate alphanumeric-only refId (no underscores or special chars)
         const timestamp = Date.now().toString();
         const random = Math.random().toString(36).substr(2, 9);
-        const refId = `UNL${timestamp}${random}`;
+        const refId = `U${timestamp}`;
 
         return {
             cardId,

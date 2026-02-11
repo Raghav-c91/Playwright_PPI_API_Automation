@@ -18,4 +18,20 @@ export class CustomerApi {
             },
         });
     }
+
+    /**
+     * Create a transaction (CSC IMPS transfer)
+     * @param payload - The transaction payload
+     * @param token - Authentication token (customer token)
+     * @returns API response
+     */
+    async createTransaction(payload: Record<string, unknown>, token: string): Promise<APIResponse> {
+        return await this.client.post('/issuance/v1/customers/txns/create', payload, {
+            timeout: 60000,
+            headers: {
+                Authorization: `Bearer ${token}`,
+            },
+        });
+    }
 }
+

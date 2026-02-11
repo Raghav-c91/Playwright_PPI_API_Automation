@@ -47,7 +47,7 @@ export interface CardholderPayloadOverrides {
 
 export function buildCardholderPayload(orgId?: string, overrides: CardholderPayloadOverrides = {}): CardholderPayload {
   const fullName = `Auto ${TestDataGenerator.generateAlphaString(5)}`;
-  const mobile = "6361151465"//TestDataGenerator.generateValidMobileNumber();
+  const mobile = TestDataGenerator.generateValidMobileNumber();
   const email = TestDataGenerator.generateRandomEmail();
   const nameOnCard = `Card ${TestDataGenerator.generateAlphaString(5)}`;
   const dateOfBirth = TestDataGenerator.generateRandomDOB();

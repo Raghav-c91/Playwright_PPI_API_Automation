@@ -26,7 +26,7 @@ export class CustomerApi {
      * @returns API response
      */
     async createTransaction(payload: Record<string, unknown>, token: string): Promise<APIResponse> {
-        return await this.client.post('/issuance/v1/customers/txns/create', payload, {
+        return await this.client.post('/issuance/v1/customers/txn/beneficiary', payload, {
             timeout: 60000,
             headers: {
                 Authorization: `Bearer ${token}`,

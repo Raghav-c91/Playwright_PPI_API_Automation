@@ -9,7 +9,7 @@ import { CardBackdateApi } from '../../../../apis/cardBackdate';
 import { CardFlagsApi } from '../../../../apis/cardFlags';
 import { CustomerKycApi } from '../../../../apis/customerKyc';
 import { LoginTokenHelper, LoginTokenDetails } from '../../../../utils/loginTokenHelper';
-import { IssuerTokenHelper } from '../../../../utils/issuerTokenHelper';
+
 import { CardholderAuthHelper } from '../../../../utils/cardholderAuthHelper';
 import { AtmPinHelper } from '../../../../utils/atmPinHelper';
 import { TestDataGenerator } from '../../../../utils/testDataGenerator';
@@ -30,11 +30,11 @@ import {
 } from '../orgs/payloads';
 
 test.describe('CSC IMPS Transaction Workflow', () => {
-    test.describe.configure({ mode: 'Parallel', timeout: 300000 }); // Changed to serial to avoid concurrent issuer token issues
+    test.describe.configure({ mode: 'parallel', timeout: 300000 }); // Changed to serial to avoid concurrent issuer token issues
 
     let tokenHelper: LoginTokenHelper;
     let adminTokenDetails: LoginTokenDetails;
-    let issuerToken: string; // Add issuer token like impsLimits.spec.ts
+
     let apiClient: ApiClient;
     let customerApi: CustomerApi;
     let cardholderApi: CardholderApi;
@@ -173,8 +173,8 @@ test.describe('CSC IMPS Transaction Workflow', () => {
         const now = new Date();
         const txnDate = now.toISOString().replace('T', ' ').substring(0, 19);
         const transferPayload = {
-            "txnId": `REF${TestDataGenerator.generateRandomDigits(10)}`,
-            "accId": customerAccId,  // Use customer accId instead of cardId
+            "txnId": `Imps${TestDataGenerator.generateRandomDigits(6)}`,
+            "accId": customerAccId,
             "amount": "10",
             "txnType": "TRANSFER",
             "txnCategory": "IMPS",
@@ -186,13 +186,13 @@ test.describe('CSC IMPS Transaction Workflow', () => {
         };
 
         await attachJsonRequest(testInfo, {
-            url: '/issuance/v1/customers/txns/create',
-            token: adminTokenDetails.token,
+            url: '/issuance/v1/customers/txn/beneficiary',
+            token: authDetails.token,
             payload: transferPayload,
             name: 'imps-transfer-insufficient-balance-request'
         });
 
-        const transferResponse = await customerApi.createTransaction(transferPayload, adminTokenDetails.token);
+        const transferResponse = await customerApi.createTransaction(transferPayload, authDetails.token);
         const transferBody = await safeParseBody(transferResponse);
 
         await attachJsonResponse(testInfo, {
@@ -211,7 +211,7 @@ test.describe('CSC IMPS Transaction Workflow', () => {
 
         console.log('✅ Insufficient balance validation passed');
     });
-
+    //devops team can enact pending or success txn if peding Transaction Pending, If Success then Transaction Success
     test('should perform successful IMPS transfer and verify balance reduction', async ({ request }, testInfo) => {
         // Step 1: Create Customer with zero initial balance
         console.log('=== Step 1: Creating Customer (Zero Initial Balance) ===');
@@ -380,8 +380,8 @@ test.describe('CSC IMPS Transaction Workflow', () => {
         const now = new Date();
         const txnDate = now.toISOString().replace('T', ' ').substring(0, 19);
         const transferPayload = {
-            "txnId": `REF${TestDataGenerator.generateRandomDigits(10)}`,
-            "accId": customerAccId,  // Use customer accId instead of cardId
+            "txnId": `Imps${TestDataGenerator.generateRandomDigits(6)}`,
+            "accId": customerAccId,
             "amount": "10",
             "txnType": "TRANSFER",
             "txnCategory": "IMPS",
@@ -393,13 +393,13 @@ test.describe('CSC IMPS Transaction Workflow', () => {
         };
 
         await attachJsonRequest(testInfo, {
-            url: '/issuance/v1/customers/txns/create',
-            token: adminTokenDetails.token,
+            url: '/issuance/v1/customers/txn/beneficiary',
+            token: authDetails.token,
             payload: transferPayload,
             name: 'imps-transfer-success-request'
         });
 
-        const transferResponse = await customerApi.createTransaction(transferPayload, adminTokenDetails.token);
+        const transferResponse = await customerApi.createTransaction(transferPayload, authDetails.token);
         const transferBody = await safeParseBody(transferResponse);
 
         await attachJsonResponse(testInfo, {

@@ -10,6 +10,18 @@ const baseURL = env === 'qa'
     ? 'https://ppi-api.sb.card91.in/'
     : process.env.BASE_URL || 'https://ppi-api.qual.card91.in/';
 
+export const kycPortalUrl = env === 'qa'
+  ? 'https://kyc-portal.qual.card91.in/indb'
+  : env === 'sb'
+    ? 'https://kyc-portal.sb.card91.in/indb'
+    : 'https://kyc-portal.qual.card91.in/indb';
+
+export const customerPortalUrl = env === 'qa'
+  ? 'https://ppi-customer-portal.qual.card91.in/'
+  : env === 'sb'
+    ? 'https://ppi-customer-portal.sb.card91.in/'
+    : 'https://ppi-customer-portal.qual.card91.in/';
+
 export default defineConfig({
   testDir: './tests',
   fullyParallel: false,

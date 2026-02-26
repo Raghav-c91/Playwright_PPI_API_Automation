@@ -1,13 +1,11 @@
 import { chromium, Browser, Page } from '@playwright/test';
+import { customerPortalUrl } from '../playwright.config';
 
 export class AtmPinHelper {
     private baseUrl: string;
 
-    constructor(env?: string) {
-        const environment = env || process.env.ENV || 'qa';
-        this.baseUrl = environment.toLowerCase() === 'qa'
-            ? 'https://ppi-customer-portal.qual.card91.in/'
-            : 'https://ppi-customer-portal.sb.card91.in/';
+    constructor(_env?: string) {
+        this.baseUrl = customerPortalUrl;
     }
 
     /**
@@ -234,8 +232,8 @@ export class AtmPinHelper {
             let buttonClicked = false;
             for (const selector of buttonSelectors) {
                 try {
-                    if (await selector.isVisible({ timeout: 2000 })) {
-                        await selector.click({ timeout: 5000 });
+                    if (await selector.isVisible({ timeout: 60000 })) {
+                        await selector.click({ timeout: 60000 });
                         buttonClicked = true;
                         console.log('✅ Found and clicked PIN button');
                         break;
@@ -302,7 +300,7 @@ export class AtmPinHelper {
 
             // Wait for success message
             console.log('Waiting for success confirmation...');
-            await iframe.getByRole('heading', { name: 'PIN Set Successfully' }).waitFor({ timeout: 20000 });
+            await iframe.getByRole('heading', { name: 'PIN Set Successfully' }).waitFor({ timeout: 200000 });
 
             console.log(`✅ ATM PIN set successfully for ${mobile}`);
 

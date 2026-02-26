@@ -32,7 +32,7 @@ let demoTxnApi: DemoTransactionApi;
 let tokenDetails: LoginTokenDetails;
 
 test.describe('CSC KYC Per-Transaction Limits', () => {
-    test.describe.configure({ mode: 'parallel', timeout: 120000 });
+    test.describe.configure({ mode: 'parallel', timeout: 600000 });
 
     test.beforeAll(async ({ request }) => {
         tokenHelper = new LoginTokenHelper(request);

@@ -128,7 +128,7 @@ export function buildCardProgramWalletPayload(orgId: string, cardProgramId: stri
         splitTxn: 'ALLOW',
         orgId,
         allowCustomerMoneyLoad: true,
-        allowLoadingFromBranch: false,
+        allowLoadingFromBranch: true,
         ledgerOrgId: orgId,
         name: walletName,
         description: `Automated wallet ${uniqueSuffix}`,

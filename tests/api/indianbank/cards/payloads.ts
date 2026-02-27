@@ -193,3 +193,58 @@ export function extractCardId(responseBody: any): string | null {
     if (!responseBody) return null;
     return responseBody.entityId || responseBody.cardId || (responseBody.card && responseBody.card.id) || null;
 }
+
+export function buildCardLoadPayload(
+    cardId: string,
+    walletId: string,
+    amount: string = '10000'
+): Record<string, unknown> {
+    return {
+        cardId,
+        wallets: [
+            {
+                walletId,
+                amount,
+            },
+        ],
+        narration: `IB auto load ${Date.now()}`,
+        loadViaAccountSource: 'CORPORATE_ACC',
+    };
+}
+
+export function buildNcmcLoadPayload(
+    cardId: string,
+    amount: string = '2000'
+): Record<string, unknown> {
+    return {
+        cardId,
+        amount,
+        merchantName: 'AutoTest Merchant',
+        merchantZipCode: '560001000',
+    };
+}
+
+export function extractNcmcBalance(body: any): number {
+    const wallets = body?.wallets;
+    if (!wallets) return 0;
+
+    // NCMC balance could be in various fields
+    if (wallets.ncmcBalance !== undefined) return parseFloat(wallets.ncmcBalance);
+    if (wallets.transitBalance !== undefined) return parseFloat(wallets.transitBalance);
+
+    // Check individual wallet entries
+    if (Array.isArray(wallets)) {
+        for (const w of wallets) {
+            if (w.balanceType === 'NCMC' || w.balanceType === 'TRANSIT') {
+                return parseFloat(w.balance || w.amount || '0');
+            }
+        }
+        const total = wallets.reduce((sum: number, w: any) => sum + parseFloat(w.balance || w.amount || '0'), 0);
+        if (total > 0) return total;
+    }
+
+    // Fallback: check prepaidBalance
+    if (wallets.prepaidBalance !== undefined) return parseFloat(wallets.prepaidBalance);
+
+    return 0;
+}

@@ -25,6 +25,18 @@ const isUITest = process.argv.some(arg => arg.includes('/ui/'));
 const finalBaseURL = isUITest ? iob_cust_baseurl : baseURL;
 
       
+export const kycPortalUrl = env === 'qa'
+  ? 'https://kyc-portal.qual.card91.in/indb'
+  : env === 'sb'
+    ? 'https://kyc-portal.sb.card91.in/indb'
+    : 'https://kyc-portal.qual.card91.in/indb';
+
+export const customerPortalUrl = env === 'qa'
+  ? 'https://ppi-customer-portal.qual.card91.in/'
+  : env === 'sb'
+    ? 'https://ppi-customer-portal.sb.card91.in/'
+    : 'https://ppi-customer-portal.qual.card91.in/';
+
 export default defineConfig({
   testDir: './tests',
   fullyParallel: false,

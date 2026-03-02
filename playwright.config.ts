@@ -4,12 +4,27 @@ import * as dotenv from 'dotenv';
 dotenv.config();
 
 const env = process.env.ENV?.toLowerCase();
+
 const baseURL = env === 'qa'
   ? 'https://ppi-api.qual.card91.in/'
   : env === 'sb'
     ? 'https://ppi-api.sb.card91.in/'
     : process.env.BASE_URL || 'https://ppi-api.qual.card91.in/';
 
+// needs modification to handle both API and UI tests
+const iob_cust_baseurl =
+  env === 'qual'
+    ? 'https://customer-iob.qual.card91.in/'
+    : env === 'sb'
+      ? 'https://customer-iob.sb.card91.in/'
+      : 'https://customer-iob.qual.card91.in/';
+
+
+const isUITest = process.argv.some(arg => arg.includes('/ui/')); 
+
+const finalBaseURL = isUITest ? iob_cust_baseurl : baseURL;
+
+      
 export default defineConfig({
   testDir: './tests',
   fullyParallel: false,
@@ -23,6 +38,7 @@ export default defineConfig({
   ],
   use: {
     baseURL,
+    // baseURL: finalBaseURL,    
     extraHTTPHeaders: {
       'Accept': 'application/json',
       'Content-Type': 'application/json',
@@ -34,3 +50,6 @@ export default defineConfig({
     timeout: 10000,
   },
 });
+
+
+

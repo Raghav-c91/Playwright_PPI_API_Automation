@@ -1,4 +1,5 @@
 import { Page, Locator } from '@playwright/test';
+import { iobCustomerBaseUrl } from '../playwright.config';
 
 
 export function getExact18Dob(): string {
@@ -86,12 +87,12 @@ export class OnboardingPage {
     this.signUpButton = page.getByRole('button', { name: 'Sign Up' });
     this.phoneError = page.getByText('Enter a valid 10 digit phone');
 
-   // this.otpInputs = page.getByRole('spinbutton');
-   this.otpInputs = page.getByRole('spinbutton');
+    // this.otpInputs = page.getByRole('spinbutton');
+    this.otpInputs = page.getByRole('spinbutton');
 
     this.verifyOtpButton = page.getByRole('button', { name: 'Verify OTP' });
 
-    this.cardRadio = page.getByRole('radio', { name: /Test card image two/i });
+    this.cardRadio = page.getByRole('radio', { name: /Test card image two/i }); // TODO(Karthik): remove this. to make it bobust for both QA and SB
 
     this.fullName = page.getByRole('textbox', { name: 'Full Name' });
     this.nameOnCard = page.getByRole('textbox', { name: 'Name On Card' });
@@ -117,8 +118,8 @@ export class OnboardingPage {
 
 
   async navigate() {
-  await this.page.goto('https://customer-iob.qual.card91.in/');
-}
+    await this.page.goto(iobCustomerBaseUrl);
+  }
 
 
 
@@ -128,75 +129,75 @@ export class OnboardingPage {
   }
 
 
- async enterOtp() {
-  const finalOtp =  generateRandomOtp(6);
+  async enterOtp() {
+    const finalOtp = generateRandomOtp(6);
 
-  // Wait for OTP inputs to be visible
-  await this.page.getByRole('spinbutton').first().waitFor({ state: 'visible' });
+    // Wait for OTP inputs to be visible
+    await this.page.getByRole('spinbutton').first().waitFor({ state: 'visible' });
 
-  const inputs = this.page.getByRole('spinbutton');
+    const inputs = this.page.getByRole('spinbutton');
 
-  for (let i = 0; i < finalOtp.length; i++) {
-    await inputs.nth(i).fill(finalOtp[i]);
+    for (let i = 0; i < finalOtp.length; i++) {
+      await inputs.nth(i).fill(finalOtp[i]);
+    }
+
+    await this.verifyOtpButton.click();
+
+    console.log('Entered OTP:', finalOtp);
   }
 
-  await this.verifyOtpButton.click();
 
-  console.log('Entered OTP:', finalOtp);
-}
+  async fillBasicDetails(data: OnboardingData = {}) {
+    if (data.fullName) await this.fullName.fill(data.fullName);
+    if (data.nameOnCard) await this.nameOnCard.fill(data.nameOnCard);
+    if (data.email) await this.email.fill(data.email);
+  }
 
-
-async fillBasicDetails(data: OnboardingData = {}) {
-  if (data.fullName) await this.fullName.fill(data.fullName);
-  if (data.nameOnCard) await this.nameOnCard.fill(data.nameOnCard);
-  if (data.email) await this.email.fill(data.email);
-}
-
-async submitForm() {
-  await this.nextButton.click();
-}
+  async submitForm() {
+    await this.nextButton.click();
+  }
 
   async completeOnboarding(data: OnboardingData) {
 
-  // Card Selection
-  await this.page.getByRole('radio', {
-    name: data.cardName!
-  }).check();
+    // Card Selection
+    await this.page.getByRole('radio', {
+      name: data.cardName!
+    }).check();
 
-  await this.fullName.fill(data.fullName!);
-  await this.nameOnCard.fill(data.nameOnCard!);
+    await this.fullName.fill(data.fullName!);
+    await this.nameOnCard.fill(data.nameOnCard!);
 
-  if (data.email) {
-    await this.email.fill(data.email);
+    if (data.email) {
+      await this.email.fill(data.email);
+    }
+
+    // Card Mode
+    await this.cardModeDropdown.click();
+    await this.page.getByRole('option', {
+      name: data.cardMode!
+    }).click();
+
+    // Gender
+    await this.genderDropdown.click();
+    await this.page.waitForSelector('[role="listbox"]', { state: 'visible' });
+    await this.page
+      .getByRole('option', { name: data.gender!, exact: true })
+      .click();
+
+    await this.dob.fill(data.dob!);
+
+    // 🟢 Address ONLY if Physical Card
+    if (data.cardMode === 'Physical Card') {
+      await this.address1.fill(data.address1!);
+      await this.address2.fill(data.address2!);
+      await this.landmark.fill(data.landmark || '');
+      await this.pincode.fill(data.pincode!);
+      await this.city.fill(data.city!);
+      await this.state.fill(data.state!);
+    }
+
+    await this.nextButton.click();
   }
-
-  // Card Mode
-  await this.cardModeDropdown.click();
-  await this.page.getByRole('option', {
-    name: data.cardMode!
-  }).click();
-
-  // Gender
-  await this.genderDropdown.click();
-  await this.page.waitForSelector('[role="listbox"]', { state: 'visible' });
-  await this.page
-    .getByRole('option', { name: data.gender!, exact: true })
-    .click();
-
-  await this.dob.fill(data.dob!);
-
-  // 🟢 Address ONLY if Physical Card
-  if (data.cardMode === 'Physical Card') {
-    await this.address1.fill(data.address1!);
-    await this.address2.fill(data.address2!);
-    await this.landmark.fill(data.landmark || '');
-    await this.pincode.fill(data.pincode!);
-    await this.city.fill(data.city!);
-    await this.state.fill(data.state!);
-  }
-
-  await this.nextButton.click();
-}
 
 
 

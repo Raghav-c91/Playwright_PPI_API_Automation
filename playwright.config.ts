@@ -11,26 +11,21 @@ const baseURL = env === 'qa'
     ? 'https://ppi-api.sb.card91.in/'
     : process.env.BASE_URL || 'https://ppi-api.qual.card91.in/';
 
-// needs modification to handle both API and UI tests
-const iob_cust_baseurl =
-  env === 'qual'
-    ? 'https://customer-iob.qual.card91.in/'
-    : env === 'sb'
-      ? 'https://customer-iob.sb.card91.in/'
-      : 'https://customer-iob.qual.card91.in/';
+// IOB Customer portal UR
+export const iobCustomerBaseUrl = env === 'qa'
+  ? 'https://customer-iob.qual.card91.in/'
+  : env === 'sb'
+    ? 'https://customer-iob.sb.card91.in/'
+    : 'https://customer-iob.qual.card91.in/';
 
-
-const isUITest = process.argv.some(arg => arg.includes('/ui/')); 
-
-const finalBaseURL = isUITest ? iob_cust_baseurl : baseURL;
-
-      
+//Indian Bank KYC portal
 export const kycPortalUrl = env === 'qa'
   ? 'https://kyc-portal.qual.card91.in/indb'
   : env === 'sb'
     ? 'https://kyc-portal.sb.card91.in/indb'
     : 'https://kyc-portal.qual.card91.in/indb';
 
+//Base Cust Portal
 export const customerPortalUrl = env === 'qa'
   ? 'https://ppi-customer-portal.qual.card91.in/'
   : env === 'sb'
@@ -50,7 +45,6 @@ export default defineConfig({
   ],
   use: {
     baseURL,
-    // baseURL: finalBaseURL,    
     extraHTTPHeaders: {
       'Accept': 'application/json',
       'Content-Type': 'application/json',

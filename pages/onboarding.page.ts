@@ -156,50 +156,6 @@ async submitForm() {
   await this.nextButton.click();
 }
 
-
-
-  // async completeOnboarding(data: OnboardingData = {}) {
-  //   // Card Selection
-  //   await this.page.getByRole('radio', {
-  //     name: data.cardName || 'Test card image two Type : GC'
-  //   }).check();
-
-  //   await this.fullName.fill(data.fullName || 'Karthik');
-  //   await this.nameOnCard.fill(data.nameOnCard || 'Karthik');
-
-  //   if (data.email !== undefined) {
-  //     await this.email.fill(data.email);
-  //   }
-
-  //   // Card Mode
-  //   await this.cardModeDropdown.click();
-  //   await this.page.getByRole('option', {
-  //     name: data.cardMode || 'Physical Card'
-  //   }).click();
-
-  //   // Gender
-  //   const gender = data.gender ?? 'Male';
-  //   await this.genderDropdown.click();
-  //   // Wait for listbox to be visible
-  //   await this.page.waitForSelector('[role="listbox"]', { state: 'visible' });
-  //   // Click exact matching option
-  //   await this.page
-  //   .getByRole('option', { name: gender, exact: true })
-  //   .click();
-
-  //   // DOB (Must be below 25/02/2008)
-  //   await this.dob.fill(data.dob || getExact18Dob());
-
-  //   await this.address1.fill('Address Line 1');
-  //   await this.address2.fill('Address Line 2');
-  //   await this.pincode.fill(data.pincode || '560001');
-  //   await this.city.fill('Bangalore');
-  //   await this.state.fill('Karnataka');
-  //   await this.nextButton.click();
-  // }
-
-
-
   async completeOnboarding(data: OnboardingData) {
 
   // Card Selection

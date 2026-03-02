@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { OnboardingPage, getExact18Dob } from '../../pages/onboarding.page';
+import { iobDiyJourneyPage, getExact18Dob } from '../../pages/iobDiyJourney.page';
 import { TestDataGenerator } from '../../utils/testDataGenerator';
 
 
@@ -8,7 +8,7 @@ test.describe.parallel('Customer Signup & Onboarding Flow', () => {
 
 test('Positive - Digital Card (Address Optional)', async ({ page }) => {
 
-  const onboarding = new OnboardingPage(page);
+  const onboarding = new iobDiyJourneyPage(page);
 
   const genders = ['Male', 'Female', 'Transgender'] as const;
   const randomGender = genders[Math.floor(Math.random() * genders.length)];
@@ -18,7 +18,7 @@ test('Positive - Digital Card (Address Optional)', async ({ page }) => {
   await onboarding.enterOtp();
 
   await onboarding.completeOnboarding({
-    cardName: 'Test card image two Type : GC',
+    //cardName: 'Test card image two Type : GC',
     cardMode: 'Digital Card',
 
     fullName: TestDataGenerator.generateAlphaString(8),
@@ -37,7 +37,7 @@ test('Positive - Digital Card (Address Optional)', async ({ page }) => {
 
 test('Positive - Physical Card (Address Mandatory)', async ({ page }) => {
 
-  const onboarding = new OnboardingPage(page);
+  const onboarding = new iobDiyJourneyPage(page);
 
   const genders = ['Male', 'Female', 'Transgender'] as const;
   const randomGender = genders[Math.floor(Math.random() * genders.length)];
@@ -47,7 +47,7 @@ test('Positive - Physical Card (Address Mandatory)', async ({ page }) => {
   await onboarding.enterOtp();
 
   await onboarding.completeOnboarding({
-    cardName: 'Test card image two Type : GC',
+    //cardName: 'Test card image two Type : GC',
     cardMode: 'Physical Card',
 
     fullName: TestDataGenerator.generateAlphaString(8),
@@ -71,7 +71,7 @@ test('Positive - Physical Card (Address Mandatory)', async ({ page }) => {
   
 test('Positive - Minimum Age Boundary (Exactly 18)', async ({ page }) => {
 
-  const onboarding = new OnboardingPage(page);
+  const onboarding = new iobDiyJourneyPage(page);
 
   const genders = ['Male', 'Female', 'Transgender'] as const;
   const randomGender = genders[Math.floor(Math.random() * genders.length)];
@@ -81,7 +81,6 @@ test('Positive - Minimum Age Boundary (Exactly 18)', async ({ page }) => {
   await onboarding.enterOtp();
 
   await onboarding.completeOnboarding({
-    cardName: 'Test card image two Type : GC',
     cardMode: 'Digital Card',
 
     fullName: TestDataGenerator.generateAlphaString(8),
@@ -98,7 +97,7 @@ test('Positive - Minimum Age Boundary (Exactly 18)', async ({ page }) => {
 
 test('Positive - Name on Card exactly 20 characters', async ({ page }) => {
 
-  const onboarding = new OnboardingPage(page);
+  const onboarding = new iobDiyJourneyPage(page);
   const name20 = TestDataGenerator.generateAlphaString(20);
 
   await onboarding.navigate();
@@ -106,7 +105,7 @@ test('Positive - Name on Card exactly 20 characters', async ({ page }) => {
   await onboarding.enterOtp();
 
   await onboarding.completeOnboarding({
-    cardName: 'Test card image two Type : GC',
+   
     cardMode: 'Digital Card',
     fullName: TestDataGenerator.generateAlphaString(8),
     nameOnCard: name20,
@@ -121,7 +120,7 @@ test('Positive - Name on Card exactly 20 characters', async ({ page }) => {
 
 test('Positive - Email Optional', async ({ page }) => {
 
-  const onboarding = new OnboardingPage(page);
+  const onboarding = new iobDiyJourneyPage(page);
 
   const genders = ['Male', 'Female', 'Transgender'] as const;
   const randomGender = genders[Math.floor(Math.random() * genders.length)];
@@ -131,7 +130,7 @@ test('Positive - Email Optional', async ({ page }) => {
   await onboarding.enterOtp();
 
   await onboarding.completeOnboarding({
-    cardName: 'Test card image two Type : GC',
+   
     cardMode: 'Digital Card',
 
     fullName: TestDataGenerator.generateAlphaString(8),
@@ -151,14 +150,14 @@ for (const gender of genders) {
 
   test(`Positive - Digital Card with Gender: ${gender}`, async ({ page }) => {
 
-    const onboarding = new OnboardingPage(page);
+    const onboarding = new iobDiyJourneyPage(page);
 
     await onboarding.navigate();
     await onboarding.signupWithPhone(TestDataGenerator.generateValidMobileNumber());
     await onboarding.enterOtp();
 
     await onboarding.completeOnboarding({
-      cardName: 'Test card image two Type : GC',
+     
       cardMode: 'Digital Card',
 
       fullName: TestDataGenerator.generateAlphaString(8),
@@ -182,7 +181,7 @@ for (const mode of cardModes) {
 
   test(`Negative - Name on Card > 20 characters (${mode})`, async ({ page }) => {
 
-    const onboarding = new OnboardingPage(page);
+    const onboarding = new iobDiyJourneyPage(page);
     const name25 = TestDataGenerator.generateAlphaString(25);
 
     await onboarding.navigate();
@@ -190,7 +189,7 @@ for (const mode of cardModes) {
     await onboarding.enterOtp();
 
     await onboarding.completeOnboarding({
-      cardName: 'Test card image two Type : GC',
+    
       cardMode: mode,
       fullName: TestDataGenerator.generateAlphaString(8),
       nameOnCard: name25,
@@ -218,14 +217,14 @@ for (const mode of cardModes) {
 
   test(`Negative - Invalid Email (${mode})`, async ({ page }) => {
 
-    const onboarding = new OnboardingPage(page);
+    const onboarding = new iobDiyJourneyPage(page);
 
     await onboarding.navigate();
     await onboarding.signupWithPhone(TestDataGenerator.generateValidMobileNumber());
     await onboarding.enterOtp();
 
     await onboarding.completeOnboarding({
-      cardName: 'Test card image two Type : GC',
+      
       cardMode: mode,
       fullName: TestDataGenerator.generateAlphaString(8),
       nameOnCard: TestDataGenerator.generateAlphaString(8),

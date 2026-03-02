@@ -38,11 +38,11 @@ export type OnboardingData = {
   state?: string;
 
   cardMode?: 'Physical Card' | 'Digital Card';
-  cardName?: string;
+  //cardName?: string;
 };
 
 
-export class OnboardingPage {
+export class iobDiyJourneyPage {
   readonly page: Page;
 
   // Login / Signup
@@ -92,7 +92,9 @@ export class OnboardingPage {
 
     this.verifyOtpButton = page.getByRole('button', { name: 'Verify OTP' });
 
-    this.cardRadio = page.getByRole('radio', { name: /Test card image two/i }); // TODO(Karthik): remove this. to make it bobust for both QA and SB
+    
+    this.cardRadio = page.getByRole('radio').first();
+
 
     this.fullName = page.getByRole('textbox', { name: 'Full Name' });
     this.nameOnCard = page.getByRole('textbox', { name: 'Name On Card' });
@@ -160,9 +162,8 @@ export class OnboardingPage {
   async completeOnboarding(data: OnboardingData) {
 
     // Card Selection
-    await this.page.getByRole('radio', {
-      name: data.cardName!
-    }).check();
+    await this.cardRadio.check();
+
 
     await this.fullName.fill(data.fullName!);
     await this.nameOnCard.fill(data.nameOnCard!);

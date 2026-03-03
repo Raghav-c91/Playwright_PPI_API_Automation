@@ -18,6 +18,13 @@ export const iobCustomerBaseUrl = env === 'qa'
     ? 'https://customer-iob.sb.card91.in/'
     : 'https://customer-iob.qual.card91.in/';
 
+// INDIAN BANK Customer portal UR
+export const indianCustomerBaseUrl = env === 'qa'
+  ? 'https://customer-indianbank.qual.card91.in/'
+  : env === 'sb'
+    ? 'https://customer-indianbank.sb.card91.in/'
+    : 'https://customer-indianbank.qual.card91.in/';
+
 //Indian Bank KYC portal
 export const kycPortalUrl = env === 'qa'
   ? 'https://kyc-portal.qual.card91.in/indb'

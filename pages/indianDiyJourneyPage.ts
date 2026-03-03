@@ -1,5 +1,5 @@
 import { Page, Locator } from '@playwright/test';
-//import { iobCustomerBaseUrl } from '../playwright.config';
+import { indianCustomerBaseUrl } from '../playwright.config';
 
 export function getExact18Dob(): string {
   const today = new Date();
@@ -110,7 +110,7 @@ export class indianDiyJourneypage {
   }
 
   async navigate() {
-    await this.page.goto("https://customer-indianbank.qual.card91.in/");
+    await this.page.goto(indianCustomerBaseUrl);
   }
 
   async signupWithPhone(phone: string) {

@@ -15,7 +15,8 @@ interface LoginCredentials {
   password?: string;
 }
 
-let cachedTokenDetails: LoginTokenDetails | null = null;
+// Map-based cache keyed by email so different credentials (e.g. PhonePe) are also cached
+const tokenCache = new Map<string, LoginTokenDetails>();
 
 interface FetchOptions {
   forceRefresh?: boolean;
@@ -23,7 +24,7 @@ interface FetchOptions {
 }
 
 export function clearLoginTokenCache() {
-  cachedTokenDetails = null;
+  tokenCache.clear();
 }
 
 export class LoginTokenHelper {
@@ -37,12 +38,17 @@ export class LoginTokenHelper {
     const shouldUseCache = options?.useCache ?? true;
     const forceRefresh = options?.forceRefresh ?? false;
 
-    if (shouldUseCache && !forceRefresh && !credentials && cachedTokenDetails) {
-      return cachedTokenDetails;
-    }
-
     const email = credentials?.email ?? process.env.ADMIN_EMAIL ?? 'pvanitha@mailinator.com';
     const password = credentials?.password ?? process.env.ADMIN_PASSWORD ?? 'Test@123';
+    const cacheKey = email;
+
+    if (shouldUseCache && !forceRefresh) {
+      const cached = tokenCache.get(cacheKey);
+      if (cached) {
+        console.log(`Using cached login token for ${email}`);
+        return cached;
+      }
+    }
 
     let response;
     let retries = 0;
@@ -116,14 +122,14 @@ export class LoginTokenHelper {
       loggedAdminName: payload?.user?.name,
       orgId: payload?.org?.id,
       loggedAdminType,
-      loggedAdminType,
       payload,
     };
 
-    if (shouldUseCache && !forceRefresh && !credentials) {
-      cachedTokenDetails = tokenDetails;
+    if (shouldUseCache && !forceRefresh) {
+      tokenCache.set(cacheKey, tokenDetails);
     }
 
     return tokenDetails;
   }
 }
+

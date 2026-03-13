@@ -45,6 +45,17 @@ export const INDIANBANK_PROGRAM_IDS = {
 export const INDIANBANK_ISSUER_LOGIN_MOBILE = '919000100005';
 export const INDIANBANK_ISSUER_LOGIN_OTP = '111111';
 
+// PHONEPE
+export const PHONEPE_ISSUER_CODE = 'PHONEPE';
+export const PHONEPE_PROGRAM_IDS = {
+    GPR: '240424152503290ID1ISP1890901',
+};
+export const PHONEPE_ISSUER_LOGIN_MOBILE = '919000100006';
+export const PHONEPE_ISSUER_LOGIN_OTP = '111111';
+// PhonePe uses a different admin login (email/password) from the default platform admin
+export const PHONEPE_ADMIN_EMAIL = 'sagar.joshi@card91.io';
+export const PHONEPE_ADMIN_PASSWORD = 'Test@1234';
+
 // NCMC Wallet Configuration
 export const AUSF_ENABLE_NCMC_WALLET = false;
 export const AUSF_ONLY_NCMC = false;
@@ -73,5 +84,9 @@ export const ISSUER_LOGIN_CREDENTIALS = {
     INDIANBANK: {
         mobile: INDIANBANK_ISSUER_LOGIN_MOBILE,
         otp: INDIANBANK_ISSUER_LOGIN_OTP,
+    },
+    PHONEPE: {
+        mobile: PHONEPE_ISSUER_LOGIN_MOBILE,
+        otp: PHONEPE_ISSUER_LOGIN_OTP,
     },
 } as const;

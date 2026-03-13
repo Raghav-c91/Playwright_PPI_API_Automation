@@ -5,13 +5,21 @@ dotenv.config();
 
 const env = process.env.ENV?.toLowerCase();
 
+// Default base URL (all issuers except PhonePe)
 const baseURL = env === 'qa'
   ? 'https://ppi-api.qual.card91.in/'
   : env === 'sb'
     ? 'https://ppi-api.sb.card91.in/'
     : process.env.BASE_URL || 'https://ppi-api.qual.card91.in/';
 
-// IOB Customer portal UR
+// PhonePe has a separate API domain
+const phonepeBaseURL = env === 'qa'
+  ? 'https://ppi-api.ppqa.card91.in/'      // TODO: confirm QA URL with team
+  : env === 'sb'
+    ? 'https://ppi-api.ppsb.card91.in/'
+    : process.env.PHONEPE_BASE_URL || 'https://ppi-api.ppsb.card91.in/';
+
+// IOB Customer portal URL
 export const iobCustomerBaseUrl = env === 'qa'
   ? 'https://customer-iob.qual.card91.in/'
   : env === 'sb'
@@ -44,13 +52,24 @@ export default defineConfig({
     ['list']
   ],
   use: {
-    baseURL,
     extraHTTPHeaders: {
       'Accept': 'application/json',
       'Content-Type': 'application/json',
     },
     trace: 'retain-on-failure',
   },
+  projects: [
+    {
+      name: 'default',
+      testIgnore: '**/phonepe/**/*.spec.ts',
+      use: { baseURL },
+    },
+    {
+      name: 'phonepe',
+      testMatch: '**/phonepe/**/*.spec.ts',
+      use: { baseURL: phonepeBaseURL },
+    },
+  ],
   timeout: 30000,
   expect: {
     timeout: 10000,

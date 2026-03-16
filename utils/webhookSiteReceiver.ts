@@ -4,6 +4,18 @@
  * Creates one webhook.site token per route, configures the default response,
  * and polls the webhook.site API for incoming events.
  *
+ * How validate-txn / notify-txn payload validation works:
+ * - The { "statusCode": "00" } you see on webhook.site is the DEFAULT RESPONSE
+ *   we configure: it is what webhook.site returns to the caller (Card91 or our
+ *   simulateWebhook POST). It is NOT the data we use for validation.
+ * - When someone POSTs to the token URL, webhook.site (1) stores that request
+ *   (full body + headers) and (2) replies with the default response. We then
+ *   fetch the list of received requests via GET .../token/{uuid}/requests
+ *   (see pollAll()). Each request's "content" is the incoming payload (e.g. the
+ *   full validate-txn or notify-txn JSON). We parse it, push it into events,
+ *   and tests validate event.payload (schema, fields, etc.). So validation is
+ *   done on the REQUEST body from the Requests API, not on the response body.
+ *
  * Usage:
  *   const receiver = new WebhookSiteReceiver({ hmacSecret });
  *   const urls = await receiver.start();

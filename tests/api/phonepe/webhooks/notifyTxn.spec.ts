@@ -215,6 +215,10 @@ test.describe('PhonePe — Notify Transaction Webhooks (Financial)', () => {
         }
 
         const schema = validateTxnWebhookSchema(event.payload);
+        await testInfo.attach('notify-txn-validation-result', {
+            contentType: 'application/json',
+            body: Buffer.from(JSON.stringify({ valid: schema.valid, missingFields: schema.missingFields }, null, 2)),
+        });
         expect(schema.valid).toBe(true);
 
         expect(event.payload.txnStatus).toBe('SUCCESS');
@@ -269,11 +273,19 @@ test.describe('PhonePe — Notify Transaction Webhooks (Financial)', () => {
         }
 
         const schema = validateTxnWebhookSchema(event.payload);
+        await testInfo.attach('notify-txn-validation-result', {
+            contentType: 'application/json',
+            body: Buffer.from(JSON.stringify({ valid: schema.valid, missingFields: schema.missingFields }, null, 2)),
+        });
         expect(schema.valid).toBe(true);
 
         expect(['FAILED', 'FAILURE']).toContain(event.payload.txnStatus);
 
         const failureResult = validateFailureFields(event.payload);
+        await testInfo.attach('notify-txn-failure-fields-validation-result', {
+            contentType: 'application/json',
+            body: Buffer.from(JSON.stringify({ valid: failureResult.valid, missingFields: failureResult.missingFields }, null, 2)),
+        });
         expect(failureResult.valid).toBe(true);
 
         expect(event.payload.failureCode).toBeTruthy();
@@ -320,11 +332,19 @@ test.describe('PhonePe — Notify Transaction Webhooks (Financial)', () => {
         }
 
         const schema = validateTxnWebhookSchema(event.payload);
+        await testInfo.attach('notify-txn-validation-result', {
+            contentType: 'application/json',
+            body: Buffer.from(JSON.stringify({ valid: schema.valid, missingFields: schema.missingFields }, null, 2)),
+        });
         expect(schema.valid).toBe(true);
 
         expect(event.payload.txnCategory).toBe('REVERSAL');
 
         const reversalResult = validateReversalFields(event.payload);
+        await testInfo.attach('notify-txn-reversal-fields-validation-result', {
+            contentType: 'application/json',
+            body: Buffer.from(JSON.stringify({ valid: reversalResult.valid, missingFields: reversalResult.missingFields }, null, 2)),
+        });
         expect(reversalResult.valid).toBe(true);
 
         expect(event.payload.origTxnId).toBeTruthy();
@@ -369,6 +389,10 @@ test.describe('PhonePe — Notify Transaction Webhooks (Financial)', () => {
         });
 
         const schema = validateTxnWebhookSchema(event.payload);
+        await testInfo.attach('notify-txn-validation-result', {
+            contentType: 'application/json',
+            body: Buffer.from(JSON.stringify({ valid: schema.valid, missingFields: schema.missingFields }, null, 2)),
+        });
         expect(schema.valid).toBe(true);
 
         const failureCode = event.payload.failureCode as string;
@@ -394,5 +418,52 @@ test.describe('PhonePe — Notify Transaction Webhooks (Financial)', () => {
                 documentedReason: FAILURE_CODE_MAP[failureCode],
             }, null, 2)),
         });
+    });
+
+    // ─── Sanity: tweaked payload → validation fails ─────────────────────────────
+
+    test('Sanity : notify txn — tweaked payload (missing txnCategory) fails schema validation', async ({}, testInfo) => {
+        const payload = buildSuccessTxnPayload(cardId);
+        delete (payload as Record<string, unknown>).txnCategory;
+
+        await testInfo.attach('notify-txn-request (Card91 → PhonePe) [tweaked]', {
+            contentType: 'application/json',
+            body: Buffer.from(JSON.stringify(payload, null, 2)),
+        });
+        await testInfo.attach('notify-txn-response (PhonePe → Card91)', {
+            contentType: 'application/json',
+            body: Buffer.from(JSON.stringify({ statusCode: '00' }, null, 2)),
+        });
+
+        await receiver.simulateWebhook('notify-txn', payload);
+
+        const event = await receiver.waitForEvent({
+            route: 'notify-txn',
+            predicate: (e) => e.payload.txnId === payload.txnId,
+            timeoutMs: 15000,
+        });
+
+        await testInfo.attach('notify-txn-received (webhook.site capture)', {
+            contentType: 'application/json',
+            body: Buffer.from(JSON.stringify(event.payload, null, 2)),
+        });
+
+        const schema = validateTxnWebhookSchema(event.payload);
+
+        await testInfo.attach('notify-txn-validation-result', {
+            contentType: 'application/json',
+            body: Buffer.from(
+                JSON.stringify(
+                    { valid: schema.valid, missingFields: schema.missingFields },
+                    null,
+                    2
+                )
+            ),
+        });
+
+        expect(schema.valid).toBe(false);
+        expect(schema.missingFields).toContain('txnCategory');
+
+        console.log(`Sanity: tweaked payload correctly failed validation — missingFields: ${schema.missingFields.join(', ')}`);
     });
 });

@@ -163,6 +163,10 @@ test.describe('PhonePe — Validate Transaction Webhooks (Financial)', () => {
         }
 
         const schema = validateTxnWebhookSchema(event.payload);
+        await testInfo.attach('validate-txn-validation-result', {
+            contentType: 'application/json',
+            body: Buffer.from(JSON.stringify({ valid: schema.valid, missingFields: schema.missingFields }, null, 2)),
+        });
         expect(schema.valid).toBe(true);
 
         expect(event.payload.txnId).toBeTruthy();
@@ -222,6 +226,10 @@ test.describe('PhonePe — Validate Transaction Webhooks (Financial)', () => {
         });
 
         const schema = validateTxnWebhookSchema(event.payload);
+        await testInfo.attach('validate-txn-validation-result', {
+            contentType: 'application/json',
+            body: Buffer.from(JSON.stringify({ valid: schema.valid, missingFields: schema.missingFields }, null, 2)),
+        });
         expect(schema.valid).toBe(true);
 
         expect(event.payload.txnCategory).toBe('MONEYADD_ACC');
@@ -283,6 +291,10 @@ test.describe('PhonePe — Validate Transaction Webhooks (Financial)', () => {
         });
 
         const schema = validateTxnWebhookSchema(event.payload);
+        await testInfo.attach('validate-txn-validation-result', {
+            contentType: 'application/json',
+            body: Buffer.from(JSON.stringify({ valid: schema.valid, missingFields: schema.missingFields }, null, 2)),
+        });
         expect(schema.valid).toBe(true);
 
         expect(event.payload.txnCategory).toBe('OFFLINE_BALANCE_CHECK');
@@ -350,6 +362,10 @@ test.describe('PhonePe — Validate Transaction Webhooks (Financial)', () => {
         });
 
         const schema = validateTxnWebhookSchema(event.payload);
+        await testInfo.attach('validate-txn-validation-result', {
+            contentType: 'application/json',
+            body: Buffer.from(JSON.stringify({ valid: schema.valid, missingFields: schema.missingFields }, null, 2)),
+        });
         expect(schema.valid).toBe(true);
 
         // amount must be a valid decimal

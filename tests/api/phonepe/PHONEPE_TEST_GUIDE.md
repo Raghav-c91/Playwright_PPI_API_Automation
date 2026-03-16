@@ -156,8 +156,22 @@ ENV=sb npx playwright test tests/api/phonepe/business/cardActions.spec.ts
 
 ### Phase 7 — Webhooks
 
-Webhook tests use a local Express server exposed via a localtunnel. Webhook URLs are
-**registered automatically via the Card91 API** — no manual dashboard configuration needed.
+Webhook tests use **webhook.site** as the hosted receiver (no local server or tunnel).
+Each spec creates its own webhook.site tokens, registers the URLs with Card91 via the API,
+and either triggers real card actions (card-status) or simulates webhook payloads by POSTing
+to the same URLs. **No manual dashboard configuration** is required.
+
+#### Request / Response / Received attachments
+
+Every webhook test attaches three artifacts to the HTML report for debugging:
+
+| Attachment | Description |
+|------------|-------------|
+| **`*-request (Card91 → PhonePe)`** | Payload sent to the webhook URL (what Card91 sends, or what we simulate). |
+| **`*-response (PhonePe → Card91)`** | Response body our system returns (e.g. `{ statusCode: '00' }` for approve). |
+| **`*-received (webhook.site capture)`** | The event payload as captured by webhook.site. |
+
+Names vary by route: `validate-txn-*`, `notify-txn-*`, `card-status-*`.
 
 #### What is `WEBHOOK_SECRET`?
 
@@ -178,21 +192,21 @@ Card91 exposes a REST endpoint to register webhooks programmatically:
 
 ```
 POST /issuance/v1/orgs/{orgId}/webhooks
-Authorization: Bearer <otp-session-token>
+Authorization: Bearer <admin-login-token>
 
 {
   "webhooks": [
-    { "url": "https://<tunnel>/webhook/card-status", "type": "CARD_EVENTS" },
-    { "url": "https://<tunnel>/webhook/validate-txn", "type": "VALIDATE_TXN" },
-    { "url": "https://<tunnel>/webhook/notify-txn",   "type": "NOTIFY_TXN"  }
+    { "url": "https://webhook.site/<uuid>", "type": "CARD_EVENTS" },
+    { "url": "https://webhook.site/<uuid>", "type": "VALIDATE_TXN" },
+    { "url": "https://webhook.site/<uuid>", "type": "TXN_NOTIFY" }
   ]
 }
 ```
 
 `PhonePeBusinessApi.registerWebhooks()` wraps this endpoint. Each webhook spec
-calls it automatically in `beforeAll` after the tunnel starts.
+calls it automatically in `beforeAll` after creating webhook.site tokens.
 
-**Depends on:** Phase 3 (`DEFAULT_CARD_ID`, `DEFAULT_ORG_ADMIN_MOBILE`, `DEFAULT_API_KEY`, `DEFAULT_API_SECRET_KEY`)
+**Depends on:** Phase 3 (`DEFAULT_CARD_ID`, `DEFAULT_ORG_ADMIN_MOBILE`); Phase 1 (`DEFAULT_ORG_ID`) for registration.
 
 #### Phase 7a — Webhook Setup (optional standalone)
 
@@ -207,7 +221,7 @@ ENV=sb npx playwright test tests/api/phonepe/webhooks/setup.spec.ts --project=ph
 |---|------|
 | 1 | Positive : register webhook — CARD_EVENTS URL registered successfully |
 | 2 | Positive : register webhook — VALIDATE_TXN URL registered successfully |
-| 3 | Positive : register webhook — NOTIFY_TXN URL registered successfully |
+| 3 | Positive : register webhook — TXN_NOTIFY URL registered successfully |
 | 4 | Positive : register webhook — all three types registered in single call |
 | 5 | Positive : get webhooks — returns all registered webhook URLs for the org |
 
@@ -233,18 +247,17 @@ Auto-registers `CARD_EVENTS` webhook in `beforeAll`.
 ENV=sb npx playwright test tests/api/phonepe/webhooks/validateTxn.spec.ts --project=phonepe
 ```
 
-Configures the webhook server's response strategy (approve/reject), triggers demo NCMC
-transactions, and validates the validate-txn webhook payloads. Tests the 5-second SLA.
-Auto-registers `VALIDATE_TXN` webhook in `beforeAll`.
+Simulates validate-txn webhooks by POSTing sample payloads to webhook.site. Configures
+approve/reject response via `setValidateTxnResponse()`. Validates payload schema and
+category-specific fields. Auto-registers `VALIDATE_TXN` webhook in `beforeAll`.
 
-**Tests (5):**
+**Tests (4):**
 | # | Test |
 |---|------|
-| 1 | Positive : validate txn — approve transaction with statusCode 00 |
-| 2 | Positive : validate txn — reject transaction with statusCode 01 (no balance) |
-| 3 | Positive : validate txn — reject transaction with statusCode 02 (wallet not active) |
-| 4 | Positive : validate txn — OFFLINE_BALANCE_CHECK responds with ncmcDeltaBalance |
-| 5 | Positive : validate txn — delayed response beyond 5s causes Card91 to FAIL the transaction |
+| 1 | Positive : validate txn — MONEYADD_CASH payload has valid mandatory fields |
+| 2 | Positive : validate txn — MONEYADD_ACC payload — respond with statusCode 01 (no balance) |
+| 3 | Positive : validate txn — OFFLINE_BALANCE_CHECK responds with ncmcDeltaBalance |
+| 4 | Positive : validate txn — merchant and amount fields are well-formed |
 
 #### Phase 7d — Notify Transaction Webhooks (Financial — Post-Transaction)
 
@@ -252,17 +265,17 @@ Auto-registers `VALIDATE_TXN` webhook in `beforeAll`.
 ENV=sb npx playwright test tests/api/phonepe/webhooks/notifyTxn.spec.ts --project=phonepe
 ```
 
-Triggers transactions with different approval/rejection strategies and validates the
-resulting notify-txn webhook payloads (SUCCESS, FAILED, REVERSAL).
-Auto-registers `VALIDATE_TXN` + `NOTIFY_TXN` webhooks in `beforeAll`.
+Simulates notify-txn webhooks by POSTing sample payloads to webhook.site. Validates
+SUCCESS, FAILED, and REVERSAL payload schema and failure/reversal fields.
+Auto-registers `VALIDATE_TXN` + `TXN_NOTIFY` webhooks in `beforeAll`.
 
 **Tests (4):**
 | # | Test |
 |---|------|
-| 1 | Positive : notify txn — SUCCESS webhook received after approved transaction |
-| 2 | Positive : notify txn — FAILED webhook received after rejected transaction |
-| 3 | Positive : notify txn — REVERSAL webhook contains origTxnId and origTxnRRN |
-| 4 | Positive : notify txn — known failureCode maps to expected failureReason |
+| 1 | Positive : notify txn — SUCCESS payload has valid schema and txnStatus |
+| 2 | Positive : notify txn — FAILED payload has failureCode and failureReason |
+| 3 | Positive : notify txn — REVERSAL payload has origTxnId and origTxnRRN |
+| 4 | Positive : notify txn — failureCode maps to documented failureReason |
 
 #### Phase 7e — NCMC Webhook Payloads
 
@@ -272,7 +285,7 @@ ENV=sb npx playwright test tests/api/phonepe/webhooks/ncmcWebhook.spec.ts --proj
 
 Validates NCMC-specific webhook payloads: SERVICECREATION, OFFLINE_BALANCE_CHECK,
 MONEYADD_CASH, and MONEYADD_ACC — both success and failure variants.
-Auto-registers `VALIDATE_TXN` + `NOTIFY_TXN` webhooks in `beforeAll`.
+Auto-registers `VALIDATE_TXN` + `TXN_NOTIFY` webhooks in `beforeAll`.
 
 **Tests (8):**
 | # | Test |
@@ -285,6 +298,24 @@ Auto-registers `VALIDATE_TXN` + `NOTIFY_TXN` webhooks in `beforeAll`.
 | 6 | Positive : NCMC — MONEYADD_CASH failure webhook contains failure fields |
 | 7 | Positive : NCMC — MONEYADD_ACC success webhook has valid amount |
 | 8 | Positive : NCMC — MONEYADD_ACC failure webhook contains failure fields |
+
+#### Phase 7f — Card Action Webhooks (LOCKED / UNLOCKED / BLOCKED)
+
+```bash
+ENV=sb npx playwright test tests/api/phonepe/webhooks/cardActions.spec.ts --project=phonepe
+```
+
+Triggers lock / unlock / block via the business API and validates the corresponding
+CARD_EVENTS webhooks received at webhook.site. Auto-registers `CARD_EVENTS` in `beforeAll`.
+Uses `DEFAULT_CARD_ID` for lock/unlock (left ACTIVE) and a throwaway card for block.
+
+**Tests (4):**
+| # | Test |
+|---|------|
+| 1 | Positive : card lock webhook — should receive LOCKED event after locking card |
+| 2 | Positive : card unlock webhook — should receive UNLOCKED event after unlocking card |
+| 3 | Positive : card block webhook — should receive BLOCKED event after permanently blocking throwaway card |
+| 4 | Positive : card lock webhook — re-locking already-locked card still fires LOCKED webhook |
 
 ---
 
@@ -315,11 +346,13 @@ orgs.spec.ts  (Phase 1)
     │               ├── cardDetails.spec.ts  (Phase 4)
     │               ├── cardActions.spec.ts  (Phase 6)
     │               └── webhooks/  (Phase 7 — needs DEFAULT_CARD_ID + WEBHOOK_SECRET)
-    │                       ├── setup.spec.ts     (7a — optional standalone setup)
+    │                       ├── setup.spec.ts         (7a — optional standalone setup)
     │                       ├── cardWebhook.spec.ts   (7b)
     │                       ├── validateTxn.spec.ts   (7c)
     │                       ├── notifyTxn.spec.ts     (7d)
-    │                       └── ncmcWebhook.spec.ts   (7e)
+    │                       ├── ncmcWebhook.spec.ts   (7e)
+    │                       ├── cardActions.spec.ts   (7f)
+    │                       └── negative.spec.ts      (webhook negative — invalid payloads)
     │
     └── cardPrograms.spec.ts  (Phase 5 — only needs DEFAULT_ORG_ID)
 ```
@@ -336,10 +369,11 @@ ENV=sb npx playwright test \
   tests/api/phonepe/business/cardPrograms.negative.spec.ts \
   tests/api/phonepe/business/cardDetails.negative.spec.ts \
   tests/api/phonepe/business/cardIssuance.negative.spec.ts \
-  tests/api/phonepe/business/instakitInventory.negative.spec.ts
+  tests/api/phonepe/business/instakitInventory.negative.spec.ts \
+  tests/api/phonepe/webhooks/negative.spec.ts
 ```
 
-**Total negative/edge case tests: 190**
+**Total negative/edge case tests: 195**
 
 ---
 
@@ -607,6 +641,20 @@ ENV=sb npx playwright test \
 
 ---
 
+### `webhooks/negative.spec.ts` — 5 tests
+
+Webhook payload validation: invalid or incomplete payloads; schema and reversal/failure field checks. Uses webhook.site; each test attaches request, response, and received.
+
+| Test |
+|------|
+| Negative : validate txn — payload missing txnId fails schema validation |
+| Negative : validate txn — payload missing amount fails schema validation |
+| Negative : notify txn — payload missing txnCategory fails schema validation |
+| Negative : notify txn — REVERSAL without origTxnId/origTxnRRN fails reversal validation |
+| Negative : notify txn — FAILED without failureCode/failureReason fails failure validation |
+
+---
+
 ## Key Rules
 
 | Rule | Reason |
@@ -618,9 +666,10 @@ ENV=sb npx playwright test \
 | Negative suites are fully independent | Use invalid/random data; write nothing to `defaults.json` |
 | Phase 1 (`orgs.spec.ts`) is one-time per env | Re-run only if org/card program IDs change |
 | Webhook tests require `WEBHOOK_SECRET` in `defaults.json` | HMAC-SHA256 signature validation needs the key from Card91; leave `""` to skip HMAC checks |
-| Webhook tests start a local Express server on port 4091 | Uses `localtunnel` for public URL; set `WEBHOOK_TUNNEL=false` to skip tunnel |
+| Webhook tests use **webhook.site** (no local server) | Each spec creates tokens, registers URLs with Card91, and simulates or receives events |
 | Webhook URLs are auto-registered via Card91 API in each spec's `beforeAll` | `PhonePeBusinessApi.registerWebhooks()` handles registration — no manual dashboard step needed |
 | Run `setup.spec.ts` standalone to pre-register all three webhook types | Useful for debugging or when running specs individually without auto-registration |
+| Every webhook test attaches request / response / received to the report | See Phase 7 "Request / Response / Received attachments" for naming and meaning |
 
 ---
 
@@ -636,11 +685,13 @@ ENV=sb npx playwright test \
 | `cardActions.spec.ts` | Positive | 7 |
 | `webhooks/setup.spec.ts` | Positive (Webhook) | 5 |
 | `webhooks/cardWebhook.spec.ts` | Positive (Webhook) | 3 |
-| `webhooks/validateTxn.spec.ts` | Positive (Webhook) | 5 |
+| `webhooks/validateTxn.spec.ts` | Positive (Webhook) | 4 |
 | `webhooks/notifyTxn.spec.ts` | Positive (Webhook) | 4 |
 | `webhooks/ncmcWebhook.spec.ts` | Positive (Webhook) | 8 |
+| `webhooks/cardActions.spec.ts` | Positive (Webhook) | 4 |
+| `webhooks/negative.spec.ts` | Negative (Webhook) | 5 |
 | `cardActions.negative.spec.ts` | Negative | 55 |
 | `cardDetails.negative.spec.ts` | Negative | 18 |
 | `cardIssuance.negative.spec.ts` | Negative | 58 |
 | `instakitInventory.negative.spec.ts` | Negative | 59 |
-| **Total** | | **238** |
+| **Total** | | **246** |

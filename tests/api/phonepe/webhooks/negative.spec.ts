@@ -146,6 +146,10 @@ test.describe('PhonePe — Webhook Negative (Invalid Payloads)', () => {
         });
 
         const schema = validateTxnWebhookSchema(event.payload);
+        await testInfo.attach('validate-txn-validation-result', {
+            contentType: 'application/json',
+            body: Buffer.from(JSON.stringify({ valid: schema.valid, missingFields: schema.missingFields }, null, 2)),
+        });
         expect(schema.valid).toBe(false);
         expect(schema.missingFields).toContain('txnId');
 
@@ -180,6 +184,10 @@ test.describe('PhonePe — Webhook Negative (Invalid Payloads)', () => {
         });
 
         const schema = validateTxnWebhookSchema(event.payload);
+        await testInfo.attach('validate-txn-validation-result', {
+            contentType: 'application/json',
+            body: Buffer.from(JSON.stringify({ valid: schema.valid, missingFields: schema.missingFields }, null, 2)),
+        });
         expect(schema.valid).toBe(false);
         expect(schema.missingFields).toContain('amount');
 
@@ -216,6 +224,10 @@ test.describe('PhonePe — Webhook Negative (Invalid Payloads)', () => {
         });
 
         const schema = validateTxnWebhookSchema(event.payload);
+        await testInfo.attach('notify-txn-validation-result', {
+            contentType: 'application/json',
+            body: Buffer.from(JSON.stringify({ valid: schema.valid, missingFields: schema.missingFields }, null, 2)),
+        });
         expect(schema.valid).toBe(false);
         expect(schema.missingFields).toContain('txnCategory');
 
@@ -258,6 +270,10 @@ test.describe('PhonePe — Webhook Negative (Invalid Payloads)', () => {
         });
 
         const reversalResult = validateReversalFields(event.payload);
+        await testInfo.attach('notify-txn-reversal-fields-validation-result', {
+            contentType: 'application/json',
+            body: Buffer.from(JSON.stringify({ valid: reversalResult.valid, missingFields: reversalResult.missingFields }, null, 2)),
+        });
         expect(reversalResult.valid).toBe(false);
         expect(reversalResult.missingFields.length).toBeGreaterThan(0);
 
@@ -299,6 +315,10 @@ test.describe('PhonePe — Webhook Negative (Invalid Payloads)', () => {
         });
 
         const failureResult = validateFailureFields(event.payload);
+        await testInfo.attach('notify-txn-failure-fields-validation-result', {
+            contentType: 'application/json',
+            body: Buffer.from(JSON.stringify({ valid: failureResult.valid, missingFields: failureResult.missingFields }, null, 2)),
+        });
         expect(failureResult.valid).toBe(false);
         expect(failureResult.missingFields.length).toBeGreaterThan(0);
 

@@ -197,6 +197,10 @@ test.describe('PhonePe — Card Action Webhooks (LOCKED / UNLOCKED / BLOCKED)', 
         }
 
         const schemaResult = validateCardWebhookSchema(event.payload);
+        await testInfo.attach('card-status-validation-result', {
+            contentType: 'application/json',
+            body: Buffer.from(JSON.stringify({ valid: schemaResult.valid, missingFields: schemaResult.missingFields }, null, 2)),
+        });
         expect(schemaResult.valid).toBe(true);
 
         expect(event.payload.cardId).toBe(cardId);
@@ -258,6 +262,10 @@ test.describe('PhonePe — Card Action Webhooks (LOCKED / UNLOCKED / BLOCKED)', 
         }
 
         const schemaResult = validateCardWebhookSchema(event.payload);
+        await testInfo.attach('card-status-validation-result', {
+            contentType: 'application/json',
+            body: Buffer.from(JSON.stringify({ valid: schemaResult.valid, missingFields: schemaResult.missingFields }, null, 2)),
+        });
         expect(schemaResult.valid).toBe(true);
 
         expect(event.payload.cardId).toBe(cardId);
@@ -330,6 +338,10 @@ test.describe('PhonePe — Card Action Webhooks (LOCKED / UNLOCKED / BLOCKED)', 
         }
 
         const schemaResult = validateCardWebhookSchema(event.payload);
+        await testInfo.attach('card-status-validation-result', {
+            contentType: 'application/json',
+            body: Buffer.from(JSON.stringify({ valid: schemaResult.valid, missingFields: schemaResult.missingFields }, null, 2)),
+        });
         expect(schemaResult.valid).toBe(true);
 
         expect(event.payload.cardId).toBe(throwawayCardId);
@@ -407,6 +419,13 @@ test.describe('PhonePe — Card Action Webhooks (LOCKED / UNLOCKED / BLOCKED)', 
                 contentType: 'application/json',
                 body: Buffer.from(JSON.stringify(event.payload, null, 2)),
             });
+
+            const schemaResult = validateCardWebhookSchema(event.payload);
+            await testInfo.attach('card-status-validation-result', {
+                contentType: 'application/json',
+                body: Buffer.from(JSON.stringify({ valid: schemaResult.valid, missingFields: schemaResult.missingFields }, null, 2)),
+            });
+            expect(schemaResult.valid).toBe(true);
 
             console.log(`Re-lock webhook received — cardEventType: ${event.payload.cardEventType}, cardStatus: ${event.payload.cardStatus}`);
         } catch {

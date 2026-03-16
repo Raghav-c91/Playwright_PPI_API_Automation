@@ -214,6 +214,10 @@ test.describe('PhonePe — Card Status Webhooks (Non-Financial)', () => {
         }
 
         const schemaResult = validateCardWebhookSchema(event.payload);
+        await testInfo.attach('card-status-validation-result', {
+            contentType: 'application/json',
+            body: Buffer.from(JSON.stringify({ valid: schemaResult.valid, missingFields: schemaResult.missingFields }, null, 2)),
+        });
         expect(schemaResult.valid).toBe(true);
 
         expect(['CREATED', 'ACTIVATED', 'INSTAKIT_MAPPED']).toContain(event.payload.cardEventType);
@@ -302,6 +306,10 @@ test.describe('PhonePe — Card Status Webhooks (Non-Financial)', () => {
         }
 
         const schemaResult = validateCardWebhookSchema(event.payload);
+        await testInfo.attach('card-status-validation-result', {
+            contentType: 'application/json',
+            body: Buffer.from(JSON.stringify({ valid: schemaResult.valid, missingFields: schemaResult.missingFields }, null, 2)),
+        });
         expect(schemaResult.valid).toBe(true);
 
         expect(isValidCardStatus(event.payload.cardStatus as string)).toBe(true);
@@ -377,6 +385,13 @@ test.describe('PhonePe — Card Status Webhooks (Non-Financial)', () => {
         }
 
         expect(event.hmacValid).toBe(true);
+
+        const schemaResult = validateCardWebhookSchema(event.payload);
+        await testInfo.attach('card-status-validation-result', {
+            contentType: 'application/json',
+            body: Buffer.from(JSON.stringify({ valid: schemaResult.valid, missingFields: schemaResult.missingFields }, null, 2)),
+        });
+        expect(schemaResult.valid).toBe(true);
 
         const sigHeader = event.headers['x-c91-signature-sha256'];
         expect(sigHeader).toBeTruthy();

@@ -182,6 +182,11 @@ test.describe('PhonePe — NCMC Webhook Payloads', () => {
         });
 
         validateNcmcEvent(event, 'SERVICECREATION');
+        const schema = validateTxnWebhookSchema(event.payload);
+        await testInfo.attach('notify-txn-validation-result', {
+            contentType: 'application/json',
+            body: Buffer.from(JSON.stringify({ valid: schema.valid, missingFields: schema.missingFields }, null, 2)),
+        });
         expect(event.payload.txnType).toBe('CL');
 
         console.log(`SERVICECREATION success — txnId: ${event.payload.txnId}`);
@@ -214,9 +219,18 @@ test.describe('PhonePe — NCMC Webhook Payloads', () => {
         });
 
         validateNcmcEvent(event, 'SERVICECREATION');
+        const schema1 = validateTxnWebhookSchema(event.payload);
+        await testInfo.attach('notify-txn-validation-result', {
+            contentType: 'application/json',
+            body: Buffer.from(JSON.stringify({ valid: schema1.valid, missingFields: schema1.missingFields }, null, 2)),
+        });
         expect(isValidTxnStatus(event.payload.txnStatus as string)).toBe(true);
 
         const failureResult = validateFailureFields(event.payload);
+        await testInfo.attach('notify-txn-failure-fields-validation-result', {
+            contentType: 'application/json',
+            body: Buffer.from(JSON.stringify({ valid: failureResult.valid, missingFields: failureResult.missingFields }, null, 2)),
+        });
         expect(failureResult.valid).toBe(true);
 
         console.log(`SERVICECREATION failure — failureCode: ${event.payload.failureCode}`);
@@ -256,6 +270,11 @@ test.describe('PhonePe — NCMC Webhook Payloads', () => {
         });
 
         validateNcmcEvent(event, 'OFFLINE_BALANCE_CHECK');
+        const schema2 = validateTxnWebhookSchema(event.payload);
+        await testInfo.attach('notify-txn-validation-result', {
+            contentType: 'application/json',
+            body: Buffer.from(JSON.stringify({ valid: schema2.valid, missingFields: schema2.missingFields }, null, 2)),
+        });
         expect(event.payload.txnType).toBe('CL');
 
         const amount = parseFloat(event.payload.amount as string);
@@ -291,8 +310,17 @@ test.describe('PhonePe — NCMC Webhook Payloads', () => {
         });
 
         validateNcmcEvent(event, 'OFFLINE_BALANCE_CHECK');
+        const schema3 = validateTxnWebhookSchema(event.payload);
+        await testInfo.attach('notify-txn-validation-result', {
+            contentType: 'application/json',
+            body: Buffer.from(JSON.stringify({ valid: schema3.valid, missingFields: schema3.missingFields }, null, 2)),
+        });
 
         const failureResult = validateFailureFields(event.payload);
+        await testInfo.attach('notify-txn-failure-fields-validation-result', {
+            contentType: 'application/json',
+            body: Buffer.from(JSON.stringify({ valid: failureResult.valid, missingFields: failureResult.missingFields }, null, 2)),
+        });
         expect(failureResult.valid).toBe(true);
 
         console.log(`OFFLINE_BALANCE_CHECK failure — txnStatus: ${event.payload.txnStatus}`);
@@ -332,6 +360,11 @@ test.describe('PhonePe — NCMC Webhook Payloads', () => {
         });
 
         validateNcmcEvent(event, 'MONEYADD_CASH');
+        const schema4 = validateTxnWebhookSchema(event.payload);
+        await testInfo.attach('notify-txn-validation-result', {
+            contentType: 'application/json',
+            body: Buffer.from(JSON.stringify({ valid: schema4.valid, missingFields: schema4.missingFields }, null, 2)),
+        });
         expect(event.payload.txnType).toBe('CL');
         expect(parseFloat(event.payload.amount as string)).toBeGreaterThan(0);
 
@@ -365,8 +398,17 @@ test.describe('PhonePe — NCMC Webhook Payloads', () => {
         });
 
         validateNcmcEvent(event, 'MONEYADD_CASH');
+        const schema5 = validateTxnWebhookSchema(event.payload);
+        await testInfo.attach('notify-txn-validation-result', {
+            contentType: 'application/json',
+            body: Buffer.from(JSON.stringify({ valid: schema5.valid, missingFields: schema5.missingFields }, null, 2)),
+        });
 
         const failureResult = validateFailureFields(event.payload);
+        await testInfo.attach('notify-txn-failure-fields-validation-result', {
+            contentType: 'application/json',
+            body: Buffer.from(JSON.stringify({ valid: failureResult.valid, missingFields: failureResult.missingFields }, null, 2)),
+        });
         expect(failureResult.valid).toBe(true);
 
         console.log(`MONEYADD_CASH failure — txnStatus: ${event.payload.txnStatus}`);
@@ -406,6 +448,11 @@ test.describe('PhonePe — NCMC Webhook Payloads', () => {
         });
 
         validateNcmcEvent(event, 'MONEYADD_ACC');
+        const schema6 = validateTxnWebhookSchema(event.payload);
+        await testInfo.attach('notify-txn-validation-result', {
+            contentType: 'application/json',
+            body: Buffer.from(JSON.stringify({ valid: schema6.valid, missingFields: schema6.missingFields }, null, 2)),
+        });
         expect(event.payload.txnType).toBe('CL');
         expect(parseFloat(event.payload.amount as string)).toBeGreaterThan(0);
 
@@ -439,8 +486,17 @@ test.describe('PhonePe — NCMC Webhook Payloads', () => {
         });
 
         validateNcmcEvent(event, 'MONEYADD_ACC');
+        const schema7 = validateTxnWebhookSchema(event.payload);
+        await testInfo.attach('notify-txn-validation-result', {
+            contentType: 'application/json',
+            body: Buffer.from(JSON.stringify({ valid: schema7.valid, missingFields: schema7.missingFields }, null, 2)),
+        });
 
         const failureResult = validateFailureFields(event.payload);
+        await testInfo.attach('notify-txn-failure-fields-validation-result', {
+            contentType: 'application/json',
+            body: Buffer.from(JSON.stringify({ valid: failureResult.valid, missingFields: failureResult.missingFields }, null, 2)),
+        });
         expect(failureResult.valid).toBe(true);
 
         console.log(`MONEYADD_ACC failure — txnStatus: ${event.payload.txnStatus}`);

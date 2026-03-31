@@ -22,6 +22,7 @@ build/
 
 # IDE
 .vscode/
+.cursor/
 .idea/
 *.swp
 *.swo
@@ -39,6 +40,9 @@ logs/
 tmp/
 temp/
 *.tmp
+
+# Auth token cache (cross-worker)
+.auth/
 
 # Coverage
 coverage/

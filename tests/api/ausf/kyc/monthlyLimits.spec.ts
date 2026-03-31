@@ -118,7 +118,7 @@ test.describe('AUSF Monthly Limits', () => {
         // 3. Set ATM PIN if needed (for ATM/POS/TAP tests)
         if (needsAtmPin) {
             const atmPinHelper = new AtmPinHelper();
-            await atmPinHelper.setAtmPin(mobile, '111111', '111111');
+            await atmPinHelper.setAtmPin(mobile);
             console.log(`✅ Set ATM PIN for ${mobile}`);
         }
 

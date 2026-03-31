@@ -12,7 +12,6 @@ export function generateHmacSignature(payload: string, secret: string): string {
 
 /**
  * Validate a received HMAC-SHA256 signature against the expected value.
- * Uses timing-safe comparison to prevent timing attacks.
  */
 export function validateHmacSignature(
     payload: string,

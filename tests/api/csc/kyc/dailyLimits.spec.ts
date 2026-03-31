@@ -101,7 +101,9 @@ test.describe('CSC KYC Daily Limits', () => {
         const mobileWithCountryCode = mobile.length === 10 ? `91${mobile}` : mobile;
         const cardholderAuth = await cardholderAuthHelper.authenticateCardholder(
             mobileWithCountryCode,
-            '111111', '111111', { useCache: false }
+            undefined,
+            undefined,
+            { useCache: false }
         );
 
         // Enable card flags

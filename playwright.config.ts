@@ -40,6 +40,13 @@ export const kycPortalUrl = env === 'qa'
     ? 'https://kyc-portal.sb.card91.in/indb'
     : 'https://kyc-portal.qual.card91.in/indb';
 
+// IOB KYC portal (Min KYC)
+export const iobKycPortalUrl = env === 'qa'
+  ? 'https://kyc-portal.qual.card91.in/iob'
+  : env === 'sb'
+    ? 'https://kyc-portal.sb.card91.in/iob'
+    : 'https://kyc-portal.qual.card91.in/iob';
+
 //Base Cust Portal
 export const customerPortalUrl = env === 'qa'
   ? 'https://ppi-customer-portal.qual.card91.in/'

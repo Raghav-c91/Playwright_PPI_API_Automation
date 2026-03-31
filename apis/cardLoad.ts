@@ -8,7 +8,7 @@ export class CardLoadApi {
 
   async loadCard(payload: Record<string, unknown>, token: string): Promise<APIResponse> {
     return await this.client.post(this.endpoint, payload, {
-      timeout: 60000,
+      timeout: 120000,
       headers: {
         Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json',

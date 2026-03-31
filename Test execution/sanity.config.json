@@ -1,0 +1,49 @@
+{
+  "description": "Spec paths run as sanity per issuer. Edit this file to add/remove sanity specs.",
+  "issuers": {
+    "phonepe": {
+      "project": "phonepe",
+      "specs": [
+        "tests/api/phonepe/orgs/orgs.spec.ts",
+        "tests/api/phonepe/business/cardPrograms.spec.ts",
+        "tests/api/phonepe/transactions/demoTransactions.spec.ts"
+      ]
+    },
+    "ausf": {
+      "project": "default",
+      "specs": [
+        "tests/api/ausf/orgs/orgs.spec.ts",
+        "tests/api/ausf/transactions/demoTransactions.spec.ts"
+      ]
+    },
+    "csc": {
+      "project": "default",
+      "specs": [
+        "tests/api/csc/orgs/orgs.spec.ts",
+        "tests/api/csc/transactions/demoTransactions.spec.ts"
+      ]
+    },
+    "iob": {
+      "project": "default",
+      "specs": [
+        "tests/api/iob/orgs/orgs.spec.ts",
+        "tests/api/iob/cards/noKycNcmc.spec.ts"
+      ]
+    },
+    "indianbank": {
+      "project": "default",
+      "specs": [
+        "tests/api/indianbank/orgs/orgs.spec.ts",
+        "tests/api/indianbank/cards/cardholders.spec.ts",
+        "tests/api/indianbank/cards/loadDefaultCards.spec.ts",
+        "tests/api/indianbank/transactions/demoTransactions.spec.ts"
+      ]
+    },
+    "junio": {
+      "project": "default",
+      "specs": [
+        "tests/api/junio/orgs/orgs.spec.ts"
+      ]
+    }
+  }
+}

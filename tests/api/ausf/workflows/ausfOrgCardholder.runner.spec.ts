@@ -364,8 +364,8 @@ test.describe('AUSF Setup Workflow', () => {
 
     const cardholderAuth = await cardholderAuthHelper.authenticateCardholder(
       mobileWithCountryCode,
-      '111111',  // mpin
-      '111111',  // otp (if MPIN setup needed)
+      undefined,
+      undefined,
       { useCache: true }
     );
 
@@ -423,12 +423,7 @@ test.describe('AUSF Setup Workflow', () => {
     });
 
     try {
-      await atmPinHelper.setAtmPin(
-        cardholderMobile,
-        '111111', // MPIN
-        '111111', // OTP
-        '1111'    // ATM PIN
-      );
+      await atmPinHelper.setAtmPin(cardholderMobile);
 
       await testInfo.attach('atm-pin-setup-result', {
         contentType: 'text/plain',

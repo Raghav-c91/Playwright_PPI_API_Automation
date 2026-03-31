@@ -44,8 +44,9 @@ test.describe('AUSF Demo Transactions', () => {
     apiClient = new ApiClient(request);
   });
 
-  // Setup tests run serially
+  // Setup tests run serially (card creation, ATM PIN UI, load can be slow — 5 min per test)
   test.describe.serial('Setup', () => {
+    test.describe.configure({ timeout: 300000 });
     test('Create cardholder', async ({ }, testInfo) => {
       const cardholderApi = new CardholderApi(apiClient);
 
@@ -145,7 +146,7 @@ test.describe('AUSF Demo Transactions', () => {
       const atmPinHelper = new AtmPinHelper();
 
       try {
-        await atmPinHelper.setAtmPin(mobile, '111111', '111111', '1111');
+        await atmPinHelper.setAtmPin(mobile);
         console.log(`✓ ATM PIN set for mobile: ${mobile}`);
       } catch (error) {
         console.warn(`⚠ Failed to set ATM PIN for mobile ${mobile}:`, error);
@@ -169,31 +170,37 @@ test.describe('AUSF Demo Transactions', () => {
       const walletId = CARD_PROGRAM_WALLET_ID ?? DEFAULT_WALLET_ID;
       const loadPayload = buildCardLoadPayload(cardId, walletId, '100000');
 
-      await testInfo.attach('load-request', {
-        contentType: 'application/json',
-        body: Buffer.from(JSON.stringify(loadPayload, null, 2), 'utf-8'),
+      await attachJsonRequest(testInfo, {
+        url: '/issuance/v1/card/load/via-account',
+        token: issuerToken,
+        payload: loadPayload,
+        name: 'load-request',
       });
 
       // Retry load logic to handle potential 500 errors
       let retries = 0;
       let loadResponse = await cardLoadApi.loadCard(loadPayload, issuerToken);
+      let loadBody = await safeParseBody(loadResponse);
+      await attachJsonResponse(testInfo, {
+        status: loadResponse.status(),
+        headers: loadResponse.headers(),
+        body: loadBody,
+        name: retries === 0 ? 'load-response' : `load-response-retry-${retries}`,
+      });
+
       while (loadResponse.status() === 500 && retries < 2) {
         console.log(`Load returned 500, retrying... (attempt ${retries + 1})`);
         await new Promise(resolve => setTimeout(resolve, 5000));
         loadResponse = await cardLoadApi.loadCard(loadPayload, issuerToken);
+        loadBody = await safeParseBody(loadResponse);
         retries++;
-      }
-
-      const loadBody = await safeParseBody(loadResponse);
-
-      await testInfo.attach('load-response', {
-        contentType: 'application/json',
-        body: Buffer.from(JSON.stringify({
+        await attachJsonResponse(testInfo, {
           status: loadResponse.status(),
           headers: loadResponse.headers(),
           body: loadBody,
-        }, null, 2), 'utf-8'),
-      });
+          name: `load-response-retry-${retries}`,
+        });
+      }
 
       expect(loadResponse.status()).toBe(200);
       console.log(`✓ Loaded ₹1,00,000 to card ${cardId}`);

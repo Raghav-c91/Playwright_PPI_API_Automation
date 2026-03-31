@@ -124,8 +124,8 @@ test.describe('CSC Customer Issuer Rules - Custom Limits', () => {
         const mobileWithCountryCode = mobile.length === 10 ? `91${mobile}` : mobile;
         const cardholderAuth = await cardholderAuthHelper.authenticateCardholder(
             mobileWithCountryCode,
-            '111111',  // MPIN
-            '111111',  // OTP
+            undefined,
+            undefined,
             { useCache: false }
         );
         console.log(`✅ Cardholder authenticated`);

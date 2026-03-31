@@ -1,5 +1,6 @@
 import { chromium, Browser, Page } from '@playwright/test';
 import { customerPortalUrl } from '../playwright.config';
+import { DEFAULT_CARDHOLDER_MPIN, DEFAULT_CARDHOLDER_OTP } from './cardholderTestCredentials';
 
 export class AtmPinHelper {
     private baseUrl: string;
@@ -18,8 +19,8 @@ export class AtmPinHelper {
      */
     async setAtmPin(
         mobile: string,
-        mpin: string = '111111',
-        otp: string = '111111',
+        mpin: string = DEFAULT_CARDHOLDER_MPIN,
+        otp: string = DEFAULT_CARDHOLDER_OTP,
         atmPin: string = '1111'
     ): Promise<void> {
         if (!mobile) {
@@ -159,30 +160,28 @@ export class AtmPinHelper {
             console.log('Waiting for MPIN fields (Login)...');
             await page.waitForTimeout(2000);
 
-            // Enter MPIN (6 digits)
+            // Enter MPIN (6 digits) — use pressSequentially so controlled inputs trigger validation and enable Submit
             console.log('Entering MPIN for Login...');
             const mpinDigits = mpin.split('');
-
-            // Codegen used: page.locator('input[type="password"]').nth(5).fill('1');
-            // But also: page.getByRole('textbox').nth(1).fill('1');
-
-            // Let's look for password inputs first
-            let passwordInputs = await page.locator('input[type="password"]');
+            let passwordInputs = page.locator('input[type="password"]');
             if (await passwordInputs.count() < 6) {
-                // Fallback to generic inputs if password type not used
                 passwordInputs = page.locator('input:not([name="mobile"]):not([type="hidden"])');
             }
-
             for (let i = 0; i < 6; i++) {
-                if (await passwordInputs.nth(i).isVisible()) {
-                    await passwordInputs.nth(i).fill(mpinDigits[i]);
+                const input = passwordInputs.nth(i);
+                if (await input.isVisible().catch(() => false)) {
+                    await input.click();
+                    await input.pressSequentially(mpinDigits[i], { delay: 80 });
                     await page.waitForTimeout(100);
                 }
             }
+            await page.waitForTimeout(500);
 
-            // Submit login
+            // Submit login — wait for button to become enabled then click
             console.log('Submitting login...');
-            await page.getByRole('button', { name: 'Submit' }).click();
+            const loginSubmitBtn = page.getByRole('button', { name: 'Submit' });
+            await loginSubmitBtn.waitFor({ state: 'visible', timeout: 10000 });
+            await loginSubmitBtn.click({ timeout: 20000 });
 
             // Wait for login to complete and dashboard to load
             console.log('Waiting for dashboard...');
@@ -263,17 +262,30 @@ export class AtmPinHelper {
                 throw new Error('ATM PIN iframe not found');
             }
 
-            // Enter OTP (6 digits)
+            // Enter OTP (6 digits) — use pressSequentially so controlled inputs fire onChange and enable Verify button
             console.log('Entering OTP in iframe...');
             const otpDigits = otp.split('');
+            const otpTextBoxes = iframe.getByRole('textbox');
             for (let i = 0; i < 6; i++) {
-                await iframe.getByRole('textbox').nth(i).fill(otpDigits[i], { timeout: 10000 });
-                await page.waitForTimeout(200);
+                const box = otpTextBoxes.nth(i);
+                await box.waitFor({ state: 'visible', timeout: 10000 });
+                await box.click();
+                await box.pressSequentially(otpDigits[i], { delay: 50 });
+                await page.waitForTimeout(100);
             }
+            // Allow UI to run validation and enable the verify button
+            await page.waitForTimeout(2000);
 
-            // Verify OTP
+            // Verify OTP — try "Verify OTP" first, then "Submit" (iframe label can vary)
             console.log('Verifying OTP...');
-            await iframe.getByRole('button', { name: 'Verify OTP' }).click({ timeout: 15000 });
+            const iframeVerifyOtpBtn = iframe.getByRole('button', { name: 'Verify OTP' });
+            const iframeSubmitBtn = iframe.getByRole('button', { name: 'Submit' });
+            const verifyBtn = (await iframeVerifyOtpBtn.isVisible().catch(() => false))
+                ? iframeVerifyOtpBtn
+                : iframeSubmitBtn;
+            await verifyBtn.waitFor({ state: 'visible', timeout: 10000 });
+            // Wait for button to be enabled (up to 15s) then click
+            await verifyBtn.click({ timeout: 20000 });
 
             // Wait for OTP verification
             await page.waitForTimeout(4000);
@@ -325,8 +337,8 @@ export class AtmPinHelper {
      */
     async setupMpinOnly(
         mobile: string,
-        mpin: string = '111111',
-        otp: string = '111111'
+        mpin: string = DEFAULT_CARDHOLDER_MPIN,
+        otp: string = DEFAULT_CARDHOLDER_OTP
     ): Promise<void> {
         if (!mobile) {
             throw new Error('Mobile number is required for MPIN setup');

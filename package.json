@@ -4,7 +4,15 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "sanity": "node \"Test execution/run-sanity.js\"",
+    "sanity:all": "node \"Test execution/run-sanity.js\" all",
+    "sanity:phonepe": "node \"Test execution/run-sanity.js\" phonepe",
+    "sanity:ausf": "node \"Test execution/run-sanity.js\" ausf",
+    "sanity:csc": "node \"Test execution/run-sanity.js\" csc",
+    "sanity:iob": "node \"Test execution/run-sanity.js\" iob",
+    "sanity:indianbank": "node \"Test execution/run-sanity.js\" indianbank",
+    "sanity:junio": "node \"Test execution/run-sanity.js\" junio"
   },
   "keywords": [],
   "author": "",

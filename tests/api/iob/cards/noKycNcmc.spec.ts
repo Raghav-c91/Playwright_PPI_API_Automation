@@ -42,6 +42,7 @@ test.describe('IOB No KYC NCMC Card API', () => {
     test.describe.configure({ mode: 'serial', timeout: 180000 });
 
     test.beforeAll(async ({ request }) => {
+        test.setTimeout(120000); // 2 min for login + issuer token (OTP can be slow)
         tokenHelper = new LoginTokenHelper(request);
         tokenDetails = await tokenHelper.fetchLoginToken(undefined, { useCache: true });
 
@@ -202,23 +203,46 @@ test.describe('IOB No KYC NCMC Card API', () => {
         const orgApi = new OrgApi(apiClient);
         const adminsApi = new AdminsApi(apiClient);
 
+        await attachJsonRequest(testInfo, {
+            url: `/issuance/v1/orgs/${orgId}/admins`,
+            token: issuerToken,
+            payload: null,
+            name: 'get-admins-request'
+        });
         const adminsResponse = await orgApi.getAdmins(orgId, issuerToken);
         const adminsBody = await safeParseBody(adminsResponse);
+        await attachJsonResponse(testInfo, {
+            status: adminsResponse.status(),
+            headers: adminsResponse.headers(),
+            body: adminsBody,
+            name: 'get-admins-response'
+        });
         const adminId = extractAdminId(adminsBody);
 
-        let adminAddressId: string | undefined;
-        // Get Admin Address
-        // Wrap in try-catch or ensure logic is robust if admin details fail
+        let adminAddressId: string | null = null;
         try {
+            await attachJsonRequest(testInfo, {
+                url: `/issuance/v1/admins/${adminId}`,
+                token: issuerToken,
+                payload: null,
+                name: 'get-admin-details-request'
+            });
             const adminDetailsResponse = await adminsApi.getAdminDetails(adminId!, issuerToken);
             const adminDetailsBody = await safeParseBody(adminDetailsResponse);
+            await attachJsonResponse(testInfo, {
+                status: adminDetailsResponse.status(),
+                headers: adminDetailsResponse.headers(),
+                body: adminDetailsBody,
+                name: 'get-admin-details-response'
+            });
             adminAddressId = extractAdminAddressId(adminDetailsBody);
         } catch (e) {
             console.warn('Failed to fetch admin address, using fallback or proceeding...', e);
         }
 
-        // Create kit inventory
-        const inventoryPayload = buildInstaKitInventoryPayload(orgId, ncmcProgramId, adminId!, adminAddressId!);
+        // Create kit inventory (fallback address id if none found; API may accept a known id in some envs)
+        const addressIdForPayload = adminAddressId ?? '210807';
+        const inventoryPayload = buildInstaKitInventoryPayload(orgId, ncmcProgramId, adminId!, addressIdForPayload);
 
         await attachJsonRequest(testInfo, {
             url: '/issuance/v1/instakit/inventory',
@@ -245,8 +269,24 @@ test.describe('IOB No KYC NCMC Card API', () => {
         // 5. Fetch Kit Number (Inventory Details)
         let kitNumber: string | null = null;
         for (let i = 0; i < 10; i++) {
+            if (i === 0) {
+                await attachJsonRequest(testInfo, {
+                    url: `/issuance/v1/instakit/inventory/${instaKitRequestId}`,
+                    token: issuerToken,
+                    payload: null,
+                    name: 'inventory-details-request'
+                });
+            }
             const detailsResponse = await instaKitApi.getInventoryDetails(instaKitRequestId, issuerToken);
             const detailsBody = await safeParseBody(detailsResponse);
+            if (i === 0) {
+                await attachJsonResponse(testInfo, {
+                    status: detailsResponse.status(),
+                    headers: detailsResponse.headers(),
+                    body: detailsBody,
+                    name: 'inventory-details-response'
+                });
+            }
 
             if (detailsBody.kits && detailsBody.kits.length > 0) {
                 kitNumber = detailsBody.kits[0].kitNumber;

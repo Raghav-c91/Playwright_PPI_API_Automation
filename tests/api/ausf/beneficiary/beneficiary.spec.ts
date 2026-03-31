@@ -75,7 +75,7 @@ test.describe('AUSF Beneficiary Workflow', () => {
         // 3. Authenticate Cardholder to get Token
         const cardholderAuthHelper = new CardholderAuthHelper(request);
         const mobileWithCountryCode = cardholderMobile.length === 10 ? `91${cardholderMobile}` : cardholderMobile;
-        const authDetails = await cardholderAuthHelper.authenticateCardholder(mobileWithCountryCode, '111111', '111111');
+        const authDetails = await cardholderAuthHelper.authenticateCardholder(mobileWithCountryCode);
 
         // 4. Add 3 Beneficiaries
         const beneficiaries = [

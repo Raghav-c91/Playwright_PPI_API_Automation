@@ -111,7 +111,7 @@ test.describe('KYC Per-Transaction Limits', () => {
         });
 
         // 3. Set ATM PIN (Required for transactions)
-        await atmPinHelper.setAtmPin(mobile, '111111', '111111', '1111');
+        await atmPinHelper.setAtmPin(mobile);
 
         // 4. Load Card with sufficient balance (e.g., 100,000)
         const walletId = CARD_PROGRAM_WALLET_ID ?? DEFAULT_WALLET_ID;

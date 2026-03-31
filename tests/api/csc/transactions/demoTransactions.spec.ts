@@ -76,8 +76,9 @@ test.describe('CSC Demo Transactions', () => {
         cardBackdateApi = new CardBackdateApi(apiClient);
     });
 
-    // Setup tests run serially
+    // Setup tests run serially; allow longer timeout (card creation + flags + PIN + load are slow)
     test.describe.serial('Setup', () => {
+        test.describe.configure({ timeout: 300000 }); // 5 min per setup test
         test('Create 4 FULL KYC cards and 1 MIN KYC card', async ({ }, testInfo) => {
             const defaults = require('../../../../constants/csc/defaults.json')[ENV] || {};
             const orgId = ORG_ID || defaults.DEFAULT_ORG_ID;
@@ -265,11 +266,18 @@ test.describe('CSC Demo Transactions', () => {
                         cardId,
                         wallets: [{
                             walletId,
-                            amount: '200000'
+                            amount: '50000'
                         }],
                         narration: 'Initial load for testing',
                         refId: TestDataGenerator.generateRandomString(10).replace(/[^a-zA-Z0-9]/g, '')
                     };
+
+                    await attachJsonRequest(testInfo, {
+                        url: '/issuance/v1/card/load',
+                        token: tokenDetails.token,
+                        payload: loadPayload,
+                        name: `load-full-kyc-${i + 1}-request`
+                    });
 
                     const loadResponse = await apiClient.post('/issuance/v1/card/load', loadPayload, {
                         timeout: 60000,
@@ -280,6 +288,13 @@ test.describe('CSC Demo Transactions', () => {
                     });
                     const loadBody = await safeParseBody(loadResponse);
 
+                    await attachJsonResponse(testInfo, {
+                        status: loadResponse.status(),
+                        headers: loadResponse.headers(),
+                        body: loadBody,
+                        name: `load-full-kyc-${i + 1}-response`
+                    });
+
                     console.log(`Load status for FULL KYC Card ${i + 1}: ${loadResponse.status()}`);
                     expect([200, 201, 202]).toContain(loadResponse.status());
                     expect(loadBody?.successfulWallets).toBe(1);
@@ -288,8 +303,8 @@ test.describe('CSC Demo Transactions', () => {
                     const balanceResponse = await cardsApi.fetchCardDetails(cardId, tokenDetails.token);
                     const balanceBody = await safeParseBody(balanceResponse);
                     const balance = parseFloat(balanceBody?.wallets?.prepaidBalance || balanceBody?.wallets?.appBalances?.[0]?.balance || '0');
-                    console.log(`✓ FULL KYC Card ${i + 1} loaded with ₹2,00,000. Current balance: ₹${balance.toLocaleString()}`);
-                    expect(balance).toBe(200000);
+                    console.log(`✓ FULL KYC Card ${i + 1} loaded with ₹50,000. Current balance: ₹${balance.toLocaleString()}`);
+                    expect(balance).toBe(50000);
                 });
             }
 
@@ -306,6 +321,13 @@ test.describe('CSC Demo Transactions', () => {
                         refId: TestDataGenerator.generateRandomString(10).replace(/[^a-zA-Z0-9]/g, '')
                     };
 
+                    await attachJsonRequest(testInfo, {
+                        url: '/issuance/v1/card/load',
+                        token: tokenDetails.token,
+                        payload: loadPayload,
+                        name: 'load-min-kyc-request'
+                    });
+
                     const loadResponse = await apiClient.post('/issuance/v1/card/load', loadPayload, {
                         timeout: 60000,
                         headers: {
@@ -314,6 +336,13 @@ test.describe('CSC Demo Transactions', () => {
                         },
                     });
                     const loadBody = await safeParseBody(loadResponse);
+
+                    await attachJsonResponse(testInfo, {
+                        status: loadResponse.status(),
+                        headers: loadResponse.headers(),
+                        body: loadBody,
+                        name: 'load-min-kyc-response'
+                    });
 
                     console.log(`Load status for MIN KYC Card: ${loadResponse.status()}`);
                     expect([200, 201, 202]).toContain(loadResponse.status());
@@ -744,10 +773,10 @@ test.describe('CSC Demo Transactions', () => {
                 const balance = parseFloat(balanceBody?.wallets?.prepaidBalance || balanceBody?.wallets?.appBalances?.[0]?.balance || '0');
 
                 if (balance < 50000) {
-                    console.log(`Balance low (₹${balance}). Loading ₹2,00,000...`);
+                    console.log(`Balance low (₹${balance}). Loading ₹50,000...`);
                     const loadPayload = {
                         cardId,
-                        wallets: [{ walletId, amount: '200000' }],
+                        wallets: [{ walletId, amount: '50000' }],
                         narration: 'Daily limit test load',
                         refId: TestDataGenerator.generateRandomString(10).replace(/[^a-zA-Z0-9]/g, '')
                     };
@@ -773,10 +802,10 @@ test.describe('CSC Demo Transactions', () => {
             const balance = parseFloat(balanceBody?.wallets?.prepaidBalance || balanceBody?.wallets?.appBalances?.[0]?.balance || '0');
 
             if (balance < 50000) {
-                console.log(`Balance low (₹${balance}). Loading ₹2,00,000 for final failure test...`);
+                console.log(`Balance low (₹${balance}). Loading ₹50,000 for final failure test...`);
                 const loadPayload = {
                     cardId,
-                    wallets: [{ walletId, amount: '200000' }],
+                    wallets: [{ walletId, amount: '50000' }],
                     narration: 'Daily limit test load final',
                     refId: TestDataGenerator.generateRandomString(10).replace(/[^a-zA-Z0-9]/g, '')
                 };

@@ -45,6 +45,21 @@ export const INDIANBANK_PROGRAM_IDS = {
 export const INDIANBANK_ISSUER_LOGIN_MOBILE = '919000100005';
 export const INDIANBANK_ISSUER_LOGIN_OTP = '111111';
 
+// FYP
+export const FYP_ISSUER_CODE = 'FYP';
+export const FYP_PROGRAM_IDS = {
+    GPR_RUPAY: '240620202503290ID1ISP5432453',          // FYP GPR Card Program - Rupay
+    TCC_GPR_RUPAY: '251106202503290ID1ISP5432453',      // TCC GPR Card Program - Rupay
+    TCC_NON_STATIC_GIFT: '260318183803444ID1ISP5473690', // TCC Non-Static Gift card
+};
+export const FYP_ISSUER_PROGRAM_ID = FYP_PROGRAM_IDS.GPR_RUPAY; // Default program for org setup
+export const FYP_ISSUER_LOGIN_MOBILE = '919000100007';
+export const FYP_ISSUER_LOGIN_OTP = '111111';
+export const FYP_CLIENT_ID = 'YT4';
+
+export const FYP_ENABLE_NCMC_WALLET = false;
+export const FYP_ONLY_NCMC = false;
+
 // PHONEPE
 export const PHONEPE_ISSUER_CODE = 'PHONEPE';
 export const PHONEPE_PROGRAM_IDS = {
@@ -88,5 +103,9 @@ export const ISSUER_LOGIN_CREDENTIALS = {
     PHONEPE: {
         mobile: PHONEPE_ISSUER_LOGIN_MOBILE,
         otp: PHONEPE_ISSUER_LOGIN_OTP,
+    },
+    FYP: {
+        mobile: FYP_ISSUER_LOGIN_MOBILE,
+        otp: FYP_ISSUER_LOGIN_OTP,
     },
 } as const;

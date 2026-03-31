@@ -111,7 +111,7 @@ test.describe('KYC Transaction Limits', () => {
     });
 
     // 3. Set ATM PIN via UI
-    await atmPinHelper.setAtmPin(mobile, '111111', '111111');
+    await atmPinHelper.setAtmPin(mobile);
 
     // 4. Get wallet ID
     const cardDetails = await cardsApi.fetchCardDetails(cardId, adminToken);

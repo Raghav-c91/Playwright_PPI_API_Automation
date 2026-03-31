@@ -142,7 +142,7 @@ test.describe('CSC IMPS Transaction Workflow', () => {
         console.log('=== Step 5: Authenticating Cardholder ===');
         const cardholderAuthHelper = new CardholderAuthHelper(request);
         const mobileWithCountryCode = mobile.length === 10 ? `91${mobile}` : mobile;
-        const authDetails = await cardholderAuthHelper.authenticateCardholder(mobileWithCountryCode, '111111', '111111');
+        const authDetails = await cardholderAuthHelper.authenticateCardholder(mobileWithCountryCode);
 
         // Step 6: Add Beneficiary
         console.log('=== Step 6: Adding Beneficiary ===');
@@ -351,7 +351,7 @@ test.describe('CSC IMPS Transaction Workflow', () => {
         console.log('=== Step 7: Authenticating Cardholder ===');
         const cardholderAuthHelper = new CardholderAuthHelper(request);
         const mobileWithCountryCode = mobile.length === 10 ? `91${mobile}` : mobile;
-        const authDetails = await cardholderAuthHelper.authenticateCardholder(mobileWithCountryCode, '111111', '111111');
+        const authDetails = await cardholderAuthHelper.authenticateCardholder(mobileWithCountryCode);
 
         // Step 8: Add Beneficiary
         console.log('=== Step 8: Adding Beneficiary ===');

@@ -47,7 +47,7 @@ export function buildIobOrgPayload(env: string = 'qa'): Record<string, unknown> 
         issuers: [
             {
                 issuerCode: IOB_ISSUER_CODE,
-                issuerAccountNumber: '2111249633995642',
+                issuerAccountNumber: '90720131036001',
                 issuerAccountIFSC: 'IOBA0000001',
                 clientId: null,
                 physicalGiftCardBusinessName: null,
@@ -93,19 +93,35 @@ export function buildIobOrgPayload(env: string = 'qa'): Record<string, unknown> 
     };
 }
 
-export function buildCardProgramPayload(orgId: string, issuerProgramId: string): Record<string, unknown> {
+/** Optional overrides when creating an IOB card program (e.g. GPR Rupay with NCMC wallet enabled). */
+export interface BuildIobCardProgramOptions {
+    /** When set, overrides derived `enableNCMCWallet` (default: true only for No-KYC NCMC issuer program). */
+    enableNCMCWallet?: boolean;
+    /** When set, overrides derived `onlyNCMC` (default: true only for No-KYC NCMC issuer program). */
+    onlyNCMC?: boolean;
+}
+
+export function buildCardProgramPayload(
+    orgId: string,
+    issuerProgramId: string,
+    options?: BuildIobCardProgramOptions
+): Record<string, unknown> {
     const uniqueSuffix = TestDataGenerator.generateRandomString(6).toLowerCase();
 
+    const isNoKycNcmcIssuer = issuerProgramId === IOB_PROGRAM_IDS.NO_KYC_NCMC;
+
     let namePrefix = 'cp';
-    if (issuerProgramId === IOB_PROGRAM_IDS.NO_KYC_NCMC) {
+    if (isNoKycNcmcIssuer) {
         namePrefix = 'No Kyc NCMC';
     } else if (issuerProgramId === IOB_PROGRAM_IDS.GIFT_CARD) {
         namePrefix = 'Gift card';
     } else if (issuerProgramId === IOB_PROGRAM_IDS.GPR_RUPAY) {
-        namePrefix = 'GPR';
+        const ncmcGpr = options?.enableNCMCWallet === true;
+        namePrefix = ncmcGpr ? 'GPR-NCMC' : 'GPR';
     }
 
-    const isNcmcProgram = issuerProgramId === IOB_PROGRAM_IDS.NO_KYC_NCMC;
+    const enableNCMCWallet = options?.enableNCMCWallet ?? isNoKycNcmcIssuer;
+    const onlyNCMC = options?.onlyNCMC ?? isNoKycNcmcIssuer;
 
     return {
         orgId,
@@ -114,10 +130,10 @@ export function buildCardProgramPayload(orgId: string, issuerProgramId: string):
         fileType: '',
         approvedImageId: '',
         isDigitalOnly: false,
-        enableNCMCWallet: isNcmcProgram,
+        enableNCMCWallet,
         fourthEmbossLineAllowed: true,
         pinMailer: false,
-        onlyNCMC: isNcmcProgram,
+        onlyNCMC,
         rulesJson: {
             version: '1',
             zeroFilterMatchBehaviour: 'allow',
@@ -136,7 +152,7 @@ export function buildCardProgramWalletPayload(orgId: string, cardProgramId: stri
         splitTxn: 'ALLOW',
         orgId,
         allowCustomerMoneyLoad: true,
-        allowLoadingFromBranch: false,
+        allowLoadingFromBranch: true,
         ledgerOrgId: orgId,
         name: walletName,
         description: `Automated wallet ${uniqueSuffix}`,

@@ -66,6 +66,7 @@ export function buildIndianBankOrgPayload(env: string = 'qa'): Record<string, un
         branchId: branchId,
         walletBased: false,
         issuerManaged: false,
+        transactionVisibilityEnabled: true, //This is new field added for Indian Bank to enable transaction visibility in the UI od cooporate portal
         visible: true,
     };
 }

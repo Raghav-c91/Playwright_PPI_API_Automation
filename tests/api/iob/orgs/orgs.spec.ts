@@ -10,6 +10,7 @@ import { OrgMoneyLoadApi } from '../../../../apis/orgMoneyLoad';
 import { CardLoadApi } from '../../../../apis/cardLoad';
 import { LoginTokenHelper, LoginTokenDetails } from '../../../../utils/loginTokenHelper';
 import { IssuerTokenHelper } from '../../../../utils/issuerTokenHelper';
+import { IOB_PROGRAM_IDS } from '../../../../constants/issuer.constants';
 import {
     ORG_ID,
     CARD_PROGRAM_ID,
@@ -42,8 +43,27 @@ import {
     buildInstaKitInventoryPayload,
     buildAdminAddressPayload,
     extractAdminId,
-    extractAdminAddressId
+    extractAdminAddressId,
+    type BuildIobCardProgramOptions,
 } from './payloads';
+
+/** Order and definition of IOB card programs created for the org (4th = same GPR issuer program with NCMC wallet enabled). */
+type IobCpMapKey = 'NO_KYC_NCMC' | 'GIFT_CARD' | 'GPR' | 'GPR_NCMC';
+
+const IOB_CARD_PROGRAM_SPECS: ReadonlyArray<{
+    mapKey: IobCpMapKey;
+    issuerProgramId: string;
+    cardProgramOptions?: BuildIobCardProgramOptions;
+}> = [
+    { mapKey: 'NO_KYC_NCMC', issuerProgramId: IOB_PROGRAM_IDS.NO_KYC_NCMC },
+    { mapKey: 'GIFT_CARD', issuerProgramId: IOB_PROGRAM_IDS.GIFT_CARD },
+    { mapKey: 'GPR', issuerProgramId: IOB_PROGRAM_IDS.GPR_RUPAY },
+    {
+        mapKey: 'GPR_NCMC',
+        issuerProgramId: IOB_PROGRAM_IDS.GPR_RUPAY,
+        cardProgramOptions: { enableNCMCWallet: true, onlyNCMC: false },
+    },
+];
 import { AdminsApi } from '../../../../apis/admins';
 import { InstaKitApi } from '../../../../apis/instaKit';
 import { DefaultsManager } from '../../../../utils/defaultsManager';
@@ -213,23 +233,22 @@ test.describe('IOB Org API', () => {
             throw new Error('Org not approved. Run the org approval test first to set approval state.');
         }
 
-        // Import the program IDs map
-        const { IOB_PROGRAM_IDS } = require('../../../../constants/issuer.constants');
-        const programIds = Object.values(IOB_PROGRAM_IDS) as string[];
-
-        // Store created IDs for subsequent tests
         const createdProgramIdsMap: Record<string, string> = {};
+        const orderedCardProgramIds: string[] = [];
 
-        for (const issuerProgramId of programIds) {
-            const payload = buildCardProgramPayload(ORG_ID, issuerProgramId);
+        for (const spec of IOB_CARD_PROGRAM_SPECS) {
+            const payload = buildCardProgramPayload(ORG_ID, spec.issuerProgramId, spec.cardProgramOptions);
             await attachJsonRequest(testInfo, {
                 url: '/issuance/v1/orgs/cardPrograms',
                 token: tokenDetails.token,
                 payload,
-                name: `card-program-request-${issuerProgramId}`,
+                name: `card-program-request-${spec.mapKey}`,
             });
 
-            console.log(`Creating Card Program for Issuer Program ID: ${issuerProgramId}`);
+            console.log(
+                `Creating Card Program [${spec.mapKey}] for Issuer Program ID: ${spec.issuerProgramId}` +
+                    (spec.cardProgramOptions?.enableNCMCWallet ? ' (enableNCMCWallet: true)' : '')
+            );
             const response = await cardProgramApi.createCardProgram(payload, tokenDetails.token);
             const body = await safeParseBody(response);
 
@@ -237,7 +256,7 @@ test.describe('IOB Org API', () => {
                 status: response.status(),
                 headers: response.headers(),
                 body,
-                name: `card-program-response-${issuerProgramId}`,
+                name: `card-program-response-${spec.mapKey}`,
             });
 
             expect([200, 201, 202]).toContain(response.status());
@@ -245,22 +264,16 @@ test.describe('IOB Org API', () => {
 
             const createdCardProgramId = extractCardProgramId(body);
             if (createdCardProgramId) {
-                createdProgramIdsMap[issuerProgramId] = createdCardProgramId;
+                createdProgramIdsMap[spec.mapKey] = createdCardProgramId;
+                orderedCardProgramIds.push(createdCardProgramId);
 
-                // Determine program key for defaults
-                let programKey = 'UNKNOWN';
-                if (issuerProgramId === IOB_PROGRAM_IDS.NO_KYC_NCMC) programKey = 'NO_KYC_NCMC';
-                else if (issuerProgramId === IOB_PROGRAM_IDS.GIFT_CARD) programKey = 'GIFT_CARD';
-                else if (issuerProgramId === IOB_PROGRAM_IDS.GPR_RUPAY) programKey = 'GPR';
-
+                const programKey = spec.mapKey;
                 const defaultsUpdates: Record<string, string> = {
-                    [`${programKey}_DEFAULT_CARD_PROGRAM_ID`]: createdCardProgramId
+                    [`${programKey}_DEFAULT_CARD_PROGRAM_ID`]: createdCardProgramId,
+                    DEFAULT_CARD_PROGRAM_ID: createdCardProgramId,
                 };
 
-                // Keep DEFAULT_CARD_PROGRAM_ID as the last created one or prioritize one if needed
-                defaultsUpdates['DEFAULT_CARD_PROGRAM_ID'] = createdCardProgramId;
                 setCardProgramId(createdCardProgramId);
-
                 DefaultsManager.updateDefaults(ENV, defaultsUpdates, 'iob');
 
                 await testInfo.attach(`created-card-program-id-${programKey}`, {
@@ -273,8 +286,7 @@ test.describe('IOB Org API', () => {
         if (Object.keys(createdProgramIdsMap).length > 0) {
             cardProgramCreated = true;
             (global as any).createdIobCardProgramIdsMap = createdProgramIdsMap;
-            // Legacy support if needed, but better to use the map
-            (global as any).createdIobCardProgramIds = Object.values(createdProgramIdsMap);
+            (global as any).createdIobCardProgramIds = orderedCardProgramIds;
         }
     });
 
@@ -325,38 +337,29 @@ test.describe('IOB Org API', () => {
         }
 
         const createdProgramIdsMap = (global as any).createdIobCardProgramIdsMap as Record<string, string>;
-        // Use map if available, otherwise fallback (though fallback logic is weak for multiple CPs)
         const cardProgramIds = (global as any).createdIobCardProgramIds as string[];
 
-        // Import constants inside test if needed or ensure available
-        const { IOB_PROGRAM_IDS } = require('../../../../constants/issuer.constants');
-
         if (!cardProgramIds || cardProgramIds.length === 0) {
-            // Fallback
             if (CARD_PROGRAM_ID) {
-                // If we only have one ID and no map, we can't easily know if it's NCMC. 
-                // But for this specific flow, assume we are running the full suite.
-                console.warn("Using fallback CARD_PROGRAM_ID. NCMC check might be bypassed if not in map.");
-                // create wallet for it
+                console.warn('Using fallback CARD_PROGRAM_ID. NCMC / multi-program checks may be incomplete.');
                 await createWalletForCp(CARD_PROGRAM_ID, undefined, testInfo);
             } else {
                 throw new Error('No Card Program IDs found for wallet creation.');
             }
         } else if (createdProgramIdsMap) {
-            // Iterate through map to know which is which
-            for (const [issuerProgramId, cpId] of Object.entries(createdProgramIdsMap)) {
-                let programKey = 'UNKNOWN';
-                if (issuerProgramId === IOB_PROGRAM_IDS.NO_KYC_NCMC) programKey = 'NO_KYC_NCMC';
-                else if (issuerProgramId === IOB_PROGRAM_IDS.GIFT_CARD) programKey = 'GIFT_CARD';
-                else if (issuerProgramId === IOB_PROGRAM_IDS.GPR_RUPAY) programKey = 'GPR';
+            for (const spec of IOB_CARD_PROGRAM_SPECS) {
+                const cpId = createdProgramIdsMap[spec.mapKey];
+                if (!cpId) {
+                    console.warn(`No card program id in map for ${spec.mapKey}`);
+                    continue;
+                }
 
-                if (issuerProgramId === IOB_PROGRAM_IDS.NO_KYC_NCMC) {
-                    console.log(`Fetching Card Program Details for NCMC Card Program ID: ${cpId}`);
-                    // Fetch existing wallet for NCMC via Card Program Details
+                if (spec.mapKey === 'NO_KYC_NCMC' || spec.mapKey === 'GPR_NCMC') {
+                    const label = spec.mapKey === 'GPR_NCMC' ? 'GPR+NCMC' : 'No-KYC NCMC';
+                    console.log(`Fetching Card Program Details for ${label} Card Program ID: ${cpId}`);
                     const cpResponse = await cardProgramApi.getCardProgramDetails(cpId, tokenDetails.token);
                     const cpBody = await safeParseBody(cpResponse);
-                    console.log(`NCMC CP Details Status: ${cpResponse.status()}`);
-                    // console.log(`NCMC CP Details Body: ${JSON.stringify(cpBody, null, 2)}`); // Commented out to reduce noise
+                    console.log(`${label} CP Details Status: ${cpResponse.status()}`);
                     expect(cpResponse.status()).toBe(200);
 
                     let walletIdToSave: string | null = null;
@@ -367,19 +370,21 @@ test.describe('IOB Org API', () => {
 
                     if (walletIdToSave) {
                         const defaultsUpdates: Record<string, string> = {
-                            [`${programKey}_DEFAULT_WALLET_ID`]: walletIdToSave
+                            [`${spec.mapKey}_DEFAULT_WALLET_ID`]: walletIdToSave,
                         };
                         DefaultsManager.updateDefaults(ENV, defaultsUpdates, 'iob');
+                    } else if (spec.mapKey === 'GPR_NCMC') {
+                        console.warn(`GPR+NCMC: no ncmcWallets on CP details; creating standard wallet for ${cpId}`);
+                        await createWalletForCp(cpId, spec.mapKey, testInfo);
                     } else {
                         console.warn(`Could not find wallet for NCMC Program: ${cpId}`);
                     }
                 } else {
-                    console.log(`Creating Wallet for Card Program ID: ${cpId} (Issuer ID: ${issuerProgramId})`);
-                    await createWalletForCp(cpId, programKey, testInfo);
+                    console.log(`Creating Wallet for Card Program ID: ${cpId} (${spec.mapKey})`);
+                    await createWalletForCp(cpId, spec.mapKey, testInfo);
                 }
             }
         } else {
-            // Fallback to list if map not found (shouldn't happen with new code)
             for (const cpId of cardProgramIds) {
                 await createWalletForCp(cpId, undefined, testInfo);
             }
@@ -387,6 +392,9 @@ test.describe('IOB Org API', () => {
     });
 
     async function createWalletForCp(cpId: string, programKey: string | undefined, testInfo: any) {
+        if (!ORG_ID) {
+            throw new Error('ORG_ID not set. Run the org creation test first to capture orgId.');
+        }
         const payload = buildCardProgramWalletPayload(ORG_ID, cpId);
         await attachJsonRequest(testInfo, {
             url: '/issuance/v1/orgs/cardPrograms/wallets',

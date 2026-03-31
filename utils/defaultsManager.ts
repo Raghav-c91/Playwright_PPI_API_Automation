@@ -13,6 +13,22 @@ interface DefaultValues {
     DEFAULT_SUB_ORG_ID?: string;
     DEFAULT_CLIENT_ID?: string;
     DEFAULT_SUB_ORG_CLIENT_ID?: string;
+    /** AUSF e-collect / org VAN (when persisted by org setup tests) */
+    DEFAULT_VAN_NUMBER?: string;
+    /** FYP: TCC GPR card program and wallet */
+    DEFAULT_TCC_GPR_CARD_PROGRAM_ID?: string;
+    DEFAULT_TCC_GPR_WALLET_ID?: string;
+    /** FYP: TCC Non-Static Gift card program and wallet */
+    DEFAULT_TCC_GIFT_CARD_PROGRAM_ID?: string;
+    DEFAULT_TCC_GIFT_WALLET_ID?: string;
+    /** FYP GPR card IDs per KYC type */
+    DEFAULT_FYP_GPR_MIN_KYC_CARD_ID?: string;
+    DEFAULT_FYP_GPR_FULL_KYC_CARD_ID?: string;
+    DEFAULT_FYP_GPR_EKYC_CARD_ID?: string;
+    /** TCC GPR card IDs per KYC type */
+    DEFAULT_TCC_GPR_MIN_KYC_CARD_ID?: string;
+    DEFAULT_TCC_GPR_FULL_KYC_CARD_ID?: string;
+    DEFAULT_TCC_GPR_EKYC_CARD_ID?: string;
 }
 
 interface DefaultsData {

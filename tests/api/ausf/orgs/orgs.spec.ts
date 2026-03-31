@@ -1,4 +1,4 @@
-//This test also adds Defaults in defaults.json file. The ids stored will be used if independant test cases runs
+// This suite writes AUSF IDs to constants/ausf/defaults.json so other specs can run standalone.
 
 import { test, expect } from '@playwright/test';
 import { ApiClient } from '../../../../clients/apiClient';
@@ -7,7 +7,6 @@ import { CardProgramApi } from '../../../../apis/cardPrograms';
 import { CardProgramWalletApi } from '../../../../apis/cardProgramWallets';
 import { IssuerApprovalsApi } from '../../../../apis/issuerApprovals';
 import { OrgMoneyLoadApi } from '../../../../apis/orgMoneyLoad';
-import { CardLoadApi } from '../../../../apis/cardLoad';
 import { AusfEcollectApi } from '../../../../apis/ausfEcollect';
 import { LoginTokenHelper, LoginTokenDetails } from '../../../../utils/loginTokenHelper';
 import { IssuerTokenHelper } from '../../../../utils/issuerTokenHelper';
@@ -23,7 +22,6 @@ import {
   setVanNumber,
   setClientId,
 } from '../../../../constants/ausf/org.constants';
-import { CARD_ID } from '../../../../constants/ausf/cardholder.constants';
 import {
   attachJsonRequest,
   attachJsonResponse,
@@ -55,7 +53,6 @@ let cardProgramApi: CardProgramApi;
 let cardProgramWalletApi: CardProgramWalletApi;
 let issuerApprovalsApi: IssuerApprovalsApi;
 let orgMoneyLoadApi: OrgMoneyLoadApi;
-let cardLoadApi: CardLoadApi;
 let ausfEcollectApi: AusfEcollectApi;
 let tokenDetails: LoginTokenDetails;
 let issuerToken: string;
@@ -86,14 +83,22 @@ test.describe('Org API', () => {
       console.log(`Loaded CLIENT_ID from defaults: ${defaults.DEFAULT_CLIENT_ID}`);
     }
 
-    // Load VAN_NUMBER
     if (!VAN_NUMBER && defaults.DEFAULT_VAN_NUMBER) {
       setVanNumber(defaults.DEFAULT_VAN_NUMBER);
       console.log(`Loaded VAN_NUMBER from defaults: ${defaults.DEFAULT_VAN_NUMBER}`);
     }
-    // Note: VAN_NUMBER might not be in defaults unless validly persisted separately, 
-    // but typically we rely on the specific run's VAN. 
-    // If needed we could persist DEFAULT_VAN_NUMBER but it's not currently standard.
+
+    if (!CARD_PROGRAM_ID && defaults.DEFAULT_CARD_PROGRAM_ID) {
+      setCardProgramId(defaults.DEFAULT_CARD_PROGRAM_ID);
+      cardProgramCreated = true;
+      console.log(`Loaded CARD_PROGRAM_ID from defaults: ${defaults.DEFAULT_CARD_PROGRAM_ID}`);
+    }
+
+    if (!CARD_PROGRAM_WALLET_ID && defaults.DEFAULT_WALLET_ID) {
+      setCardProgramWalletId(defaults.DEFAULT_WALLET_ID);
+      cardProgramWalletCreated = true;
+      console.log(`Loaded CARD_PROGRAM_WALLET_ID from defaults: ${defaults.DEFAULT_WALLET_ID}`);
+    }
   });
 
   test.beforeEach(async ({ request }) => {
@@ -103,11 +108,10 @@ test.describe('Org API', () => {
     cardProgramWalletApi = new CardProgramWalletApi(apiClient);
     issuerApprovalsApi = new IssuerApprovalsApi(apiClient);
     orgMoneyLoadApi = new OrgMoneyLoadApi(apiClient);
-    cardLoadApi = new CardLoadApi(apiClient);
     ausfEcollectApi = new AusfEcollectApi(apiClient);
   });
 
-  test('should create AUSF org successfully', async ({ }, testInfo) => {
+  test('Positive : should create AUSF org successfully', async ({ }, testInfo) => {
     const payload = buildAusfOrgPayload();
 
     // Store the VAN number from payload for e-collect callback
@@ -121,6 +125,7 @@ test.describe('Org API', () => {
       url: '/issuance/v1/orgs/primary/saveOrgDetails',
       token: tokenDetails.token,
       payload,
+      name: 'create-org-request',
     });
 
     const response = await orgApi.createOrg(payload, tokenDetails.token);
@@ -130,6 +135,7 @@ test.describe('Org API', () => {
       status: response.status(),
       headers: response.headers(),
       body,
+      name: 'create-org-response',
     });
 
     expect([200, 201, 202]).toContain(response.status());
@@ -167,7 +173,7 @@ test.describe('Org API', () => {
 
 
 
-  test('should approve AUSF org successfully', async ({ }, testInfo) => {
+  test('Positive : should approve AUSF org successfully', async ({ }, testInfo) => {
     if (!ORG_ID) {
       throw new Error('ORG_ID not set. Run the org creation test first to capture orgId.');
     }
@@ -195,7 +201,7 @@ test.describe('Org API', () => {
     orgApproved = true;
   });
 
-  test('should load money to org successfully', async ({ }, testInfo) => {
+  test('Positive : should load money to org successfully', async ({ }, testInfo) => {
     if (!ORG_ID) {
       throw new Error('ORG_ID not set. Run the org creation test first to capture orgId.');
     }
@@ -238,7 +244,7 @@ test.describe('Org API', () => {
     expect(balance).toBeGreaterThanOrEqual(1000000); // At least the amount we loaded
   });
 
-  test('should load money to org via callback', async ({ }, testInfo) => {
+  test('Positive : should load money to org via callback', async ({ }, testInfo) => {
     if (!VAN_NUMBER) {
       throw new Error('VAN_NUMBER not set. Run the org creation test first to capture VAN number.');
     }
@@ -265,7 +271,7 @@ test.describe('Org API', () => {
     expect(body).toBeTruthy();
   });
 
-  test('should verify org balance after loading via orgload and callback', async ({ }, testInfo) => {
+  test('Positive : should verify org balance after loading via orgload and callback', async ({ }, testInfo) => {
     if (!ORG_ID) {
       throw new Error('ORG_ID not set. Run the org creation test first.');
     }
@@ -303,7 +309,7 @@ test.describe('Org API', () => {
     expect(balance).toBeGreaterThanOrEqual(1010000); // Previous load (1000000) + ecollect (10000)
   });
 
-  test('should create card program for AUSF org successfully', async ({ }, testInfo) => {
+  test('Positive : should create card program for AUSF org successfully', async ({ }, testInfo) => {
     if (!ORG_ID) {
       throw new Error('ORG_ID not set. Run the org creation test first to capture orgId.');
     }
@@ -344,7 +350,7 @@ test.describe('Org API', () => {
     }
   });
 
-  test('should approve card program successfully', async ({ }, testInfo) => {
+  test('Positive : should approve card program successfully', async ({ }, testInfo) => {
     if (!CARD_PROGRAM_ID) {
       throw new Error('CARD_PROGRAM_ID not set. Run the card program creation test first to capture cardProgramId.');
     }
@@ -375,7 +381,7 @@ test.describe('Org API', () => {
     expect(body).toBeTruthy();
   });
 
-  test('should create wallet for card program successfully', async ({ }, testInfo) => {
+  test('Positive : should create wallet for card program successfully', async ({ }, testInfo) => {
     if (!ORG_ID) {
       throw new Error('ORG_ID not set. Run the org creation test first to capture orgId.');
     }
@@ -420,13 +426,8 @@ test.describe('Org API', () => {
     }
   });
 
-  test('should fail when creating org with duplicate VAN Number', async ({ }, testInfo) => {
-    // Attempt to reuse VAN_NUMBER usually set by previous test or loaded from defaults
-    if (!VAN_NUMBER) {
-      console.warn('No VAN_NUMBER available to test duplication. Skipping.');
-      test.skip('No VAN_NUMBER available', () => { });
-      return;
-    }
+  test('Negative : should fail when creating org with duplicate VAN Number', async ({ }, testInfo) => {
+    test.skip(!VAN_NUMBER, 'No VAN_NUMBER — run org creation first or set DEFAULT_VAN_NUMBER in ausf defaults');
 
     console.log(`Testing duplicate Org creation with VAN Number: ${VAN_NUMBER}`);
 
@@ -466,26 +467,14 @@ test.describe('Org API', () => {
     }
   });
 
-  test('should fail when creating org with duplicate Client ID', async ({ }, testInfo) => {
-    // Attempt to reuse CLIENT_ID usually set by previous test or loaded from defaults
-    // Note: If running independently without defaults, this might skip
-    // Note: If running independently without defaults, this might skip
-    let duplicateClientId: string | null | undefined = CLIENT_ID;
-    if (!duplicateClientId) {
-      const defaults = DefaultsManager.getDefaults(ENV, 'ausf');
-      duplicateClientId = defaults.DEFAULT_CLIENT_ID;
-    }
-
-    if (!duplicateClientId) {
-      console.warn('No CLIENT_ID available to test duplication. Skipping.');
-      test.skip('No CLIENT_ID available', () => { });
-      return;
-    }
+  test('Negative : should fail when creating org with duplicate Client ID', async ({ }, testInfo) => {
+    const duplicateClientId =
+      CLIENT_ID ?? DefaultsManager.getDefaults(ENV, 'ausf').DEFAULT_CLIENT_ID;
+    test.skip(!duplicateClientId, 'No CLIENT_ID — run org creation first or set DEFAULT_CLIENT_ID in ausf defaults');
 
     console.log(`Testing duplicate Org creation with Client ID: ${duplicateClientId}`);
 
     const payload = buildAusfOrgPayload();
-    // Force duplicate Client ID
     if (payload.issuers && Array.isArray(payload.issuers) && payload.issuers.length > 0) {
       payload.issuers[0].clientId = duplicateClientId;
     }

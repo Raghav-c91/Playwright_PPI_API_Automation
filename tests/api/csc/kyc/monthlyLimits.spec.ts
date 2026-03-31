@@ -1,5 +1,17 @@
 //ENV={qa,sb} npx playwright test tests/api/csc/kyc/monthlyLimits.spec.ts --workers=3
-// NOTE: Use --workers=3 (not 5) to avoid rate limiting when creating cards ingrep parallel
+// Optional: reuse an existing FULL KYC card (skips customer/KYC/card/flags/ATM PIN setup):
+//   CSC_MONTHLY_LIMITS_CARD_ID=260323121717886ID1CARD0305064 ENV=qa npx playwright test tests/api/csc/kyc/monthlyLimits.spec.ts --workers=1
+// NOTE: Use --workers=3 (not 5) to avoid rate limiting when creating cards in parallel.
+// With CSC_MONTHLY_LIMITS_CARD_ID, use --workers=1 so tests do not share one card.
+//
+// TOKENS USED IN THIS FILE
+// - adminLoginDetails (LoginTokenHelper): platform admin email/password — customer/KYC/cardholder,
+//   card details, demoTxn, backdate, direct /card/load calls, etc.
+// - Per-card customer token: only inside createFreshFullKycCard via CardholderAuthHelper
+//   (cardholderAuth.token) for updateCardFlags. If CSC_MONTHLY_LIMITS_CARD_ID is set,
+//   fresh card setup is skipped and no cardholder token is used in this file.
+// - No IssuerTokenHelper / issuer token in this spec.
+// See tests/api/csc/TOKENS.md for how to spot admin vs issuer vs customer across CSC specs.
 
 import { test, expect } from '@playwright/test';
 import { ApiClient } from '../../../../clients/apiClient';
@@ -22,6 +34,12 @@ import { buildCustomerPayload, buildCardholderPayload, extractCardId } from '../
 import { buildDemoTxnPayload } from '../transactions/payloadBuilder';
 
 const ENV = process.env.ENV || 'qa';
+
+/** When set, FULL KYC tests in this file use this card and skip customer/KYC/card/flags/ATM PIN setup. */
+function getFixedFullKycCardIdFromEnv(): string | undefined {
+    const id = process.env.CSC_MONTHLY_LIMITS_CARD_ID?.trim();
+    return id || undefined;
+}
 
 let tokenHelper: LoginTokenHelper;
 let tokenDetails: LoginTokenDetails;
@@ -86,8 +104,8 @@ test.describe('CSC FULL KYC Monthly Limits', () => {
         const mobileWithCountryCode = mobile.length === 10 ? `91${mobile}` : mobile;
         const cardholderAuth = await cardholderAuthHelper.authenticateCardholder(
             mobileWithCountryCode,
-            '111111',
-            '111111',
+            undefined,
+            undefined,
             { useCache: false }
         );
 
@@ -111,6 +129,15 @@ test.describe('CSC FULL KYC Monthly Limits', () => {
         return cardId;
     }
 
+    async function resolveFullKycCardId(request: any): Promise<string> {
+        const fixed = getFixedFullKycCardIdFromEnv();
+        if (fixed) {
+            console.log(`Using CSC_MONTHLY_LIMITS_CARD_ID (skipping fresh card setup): ${fixed}`);
+            return fixed;
+        }
+        return createFreshFullKycCard(request);
+    }
+
     async function getCardBalance(request: any, cardId: string): Promise<number> {
         const tempClient = new ApiClient(request);
         const tempCardsApi = new CardsApi(tempClient);
@@ -131,7 +158,7 @@ test.describe('CSC FULL KYC Monthly Limits', () => {
         const apiClient = new ApiClient(request);
         const cardBackdateApi = new CardBackdateApi(apiClient);
         const demoTxnApi = new DemoTransactionApi(apiClient);
-        const fullKycCardId = await createFreshFullKycCard(request);
+        const fullKycCardId = await resolveFullKycCardId(request);
 
         console.log(`\n=== FULL KYC Monthly Load Limit Test (₹${monthlyLimit.toLocaleString()}) ===`);
         console.log(`Per Txn Limit: ₹${perTxnLimit.toLocaleString()}`);
@@ -318,7 +345,12 @@ test.describe('CSC FULL KYC Monthly Limits', () => {
         // Enable card flags
         const cardholderAuthHelper = new CardholderAuthHelper(request);
         const mobileWithCountryCode = mobile.length === 10 ? `91${mobile}` : mobile;
-        const cardholderAuth = await cardholderAuthHelper.authenticateCardholder(mobileWithCountryCode, '111111', '111111', { useCache: false });
+        const cardholderAuth = await cardholderAuthHelper.authenticateCardholder(
+            mobileWithCountryCode,
+            undefined,
+            undefined,
+            { useCache: false }
+        );
         const cardFlagsApi = new CardFlagsApi(apiClient);
         await cardFlagsApi.updateCardFlags(CardFlagsApi.buildCustomFlagsPayload(cardId, { ECOM_ENABLED: true, ATM_ENABLED: false, POS_ENABLED: false, CL_ENABLED: false }), cardholderAuth.token);
         await new Promise(resolve => setTimeout(resolve, 3000));
@@ -395,7 +427,7 @@ test.describe('CSC FULL KYC Monthly Limits', () => {
         const apiClient = new ApiClient(request);
         const cardBackdateApi = new CardBackdateApi(apiClient);
         const demoTxnApi = new DemoTransactionApi(apiClient);
-        const fullKycCardId = await createFreshFullKycCard(request);
+        const fullKycCardId = await resolveFullKycCardId(request);
 
         console.log(`\n=== FULL KYC Monthly ECOM Limit Test (₹${limit.toLocaleString()}) ===`);
         console.log(`Strategy: Do ECOM transactions (${perTxnLimit}), backdate to stay in same month`);
@@ -552,7 +584,7 @@ test.describe('CSC FULL KYC Monthly Limits', () => {
         const apiClient = new ApiClient(request);
         const cardBackdateApi = new CardBackdateApi(apiClient);
         const demoTxnApi = new DemoTransactionApi(apiClient);
-        const fullKycCardId = await createFreshFullKycCard(request);
+        const fullKycCardId = await resolveFullKycCardId(request);
 
         console.log(`\n=== FULL KYC Monthly POS Limit Test (₹${limit.toLocaleString()}) ===`);
 
@@ -682,7 +714,7 @@ test.describe('CSC FULL KYC Monthly Limits', () => {
         const apiClient = new ApiClient(request);
         const cardBackdateApi = new CardBackdateApi(apiClient);
         const demoTxnApi = new DemoTransactionApi(apiClient);
-        const fullKycCardId = await createFreshFullKycCard(request);
+        const fullKycCardId = await resolveFullKycCardId(request);
 
         console.log(`\n=== FULL KYC Monthly ATM Limit Test (₹${limit.toLocaleString()}) ===`);
 
@@ -818,7 +850,7 @@ test.describe('CSC FULL KYC Monthly Limits', () => {
         const apiClient = new ApiClient(request);
         const cardBackdateApi = new CardBackdateApi(apiClient);
         const demoTxnApi = new DemoTransactionApi(apiClient);
-        const fullKycCardId = await createFreshFullKycCard(request);
+        const fullKycCardId = await resolveFullKycCardId(request);
 
         console.log(`\n=== FULL KYC Monthly TAP Limit Test (₹${limit.toLocaleString()}) ===`);
         console.log(`Monthly Limit: ₹${limit.toLocaleString()}, Daily Limit: ₹${dailyLimit.toLocaleString()}, Per Txn: ₹${perTxnLimit.toLocaleString()}`);

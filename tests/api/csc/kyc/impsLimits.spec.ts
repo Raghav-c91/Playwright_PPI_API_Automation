@@ -136,8 +136,8 @@ test.describe('CSC IMPS KYC Limits', () => {
         const mobileWithCountryCode = mobile.length === 10 ? `91${mobile}` : mobile;
         const authDetails = await cardholderAuthHelper.authenticateCardholder(
             mobileWithCountryCode,
-            '111111',
-            '111111',
+            undefined,
+            undefined,
             { useCache: false }
         );
         console.log(`✅ Authenticated cardholder: ${mobileWithCountryCode}`);

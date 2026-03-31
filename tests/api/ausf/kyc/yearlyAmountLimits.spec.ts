@@ -124,7 +124,7 @@ test.describe('AUSF FULL_KYC Yearly Amount Limits', () => {
         // Set ATM PIN for ATM/POS/TAP (not needed for ECOM)
         if (txnType !== 'ECOM') {
             const atmPinHelper = new AtmPinHelper();
-            await atmPinHelper.setAtmPin(mobile, '111111', '111111', '1111');
+            await atmPinHelper.setAtmPin(mobile);
             console.log(`✅ ATM PIN set for ${txnType} transactions`);
             await new Promise(resolve => setTimeout(resolve, 2000));
         }

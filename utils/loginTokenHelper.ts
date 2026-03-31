@@ -1,5 +1,7 @@
 import { APIRequestContext } from '@playwright/test';
 import { ApiClient } from '../clients/apiClient';
+import * as fs from 'fs';
+import * as path from 'path';
 
 export interface LoginTokenDetails {
   token: string;
@@ -15,7 +17,6 @@ interface LoginCredentials {
   password?: string;
 }
 
-// Map-based cache keyed by email so different credentials (e.g. PhonePe) are also cached
 const tokenCache = new Map<string, LoginTokenDetails>();
 
 interface FetchOptions {
@@ -23,8 +24,46 @@ interface FetchOptions {
   useCache?: boolean;
 }
 
+// ── Cross-worker file-based token cache ──
+const AUTH_CACHE_DIR = path.join(process.cwd(), '.auth');
+const TOKEN_CACHE_TTL_MS = 10 * 60 * 1000;
+
+function getFileCachePath(email: string): string {
+  const env = process.env.ENV || 'qa';
+  const safeKey = `${email}_${env}`.replace(/[^a-zA-Z0-9_]/g, '_');
+  return path.join(AUTH_CACHE_DIR, `token_${safeKey}.json`);
+}
+
+function readTokenFromFile(filePath: string): LoginTokenDetails | null {
+  try {
+    if (!fs.existsSync(filePath)) return null;
+    const raw = fs.readFileSync(filePath, 'utf-8');
+    const data = JSON.parse(raw);
+    if (Date.now() - data.timestamp > TOKEN_CACHE_TTL_MS) return null;
+    return data.tokenDetails;
+  } catch {
+    return null;
+  }
+}
+
+function writeTokenToFile(filePath: string, tokenDetails: LoginTokenDetails): void {
+  try {
+    fs.mkdirSync(AUTH_CACHE_DIR, { recursive: true });
+    const data = { tokenDetails, timestamp: Date.now() };
+    const tempPath = `${filePath}.${process.pid}.tmp`;
+    fs.writeFileSync(tempPath, JSON.stringify(data, null, 2));
+    fs.renameSync(tempPath, filePath);
+  } catch {
+    // best-effort; other workers will fetch their own token
+  }
+}
+
 export function clearLoginTokenCache() {
   tokenCache.clear();
+  try {
+    const filePath = getFileCachePath(process.env.ADMIN_EMAIL ?? 'pvanitha@mailinator.com');
+    if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+  } catch { /* ignore */ }
 }
 
 export class LoginTokenHelper {
@@ -47,6 +86,23 @@ export class LoginTokenHelper {
       if (cached) {
         console.log(`Using cached login token for ${email}`);
         return cached;
+      }
+
+      const fileCachePath = getFileCachePath(email);
+      const fileCached = readTokenFromFile(fileCachePath);
+      if (fileCached) {
+        console.log(`Using file-cached login token for ${email}`);
+        tokenCache.set(cacheKey, fileCached);
+        return fileCached;
+      }
+
+      // Stagger parallel workers so only one typically hits the API
+      await new Promise(resolve => setTimeout(resolve, Math.random() * 3000));
+      const fileCachedRetry = readTokenFromFile(fileCachePath);
+      if (fileCachedRetry) {
+        console.log(`Using file-cached login token for ${email} (after wait)`);
+        tokenCache.set(cacheKey, fileCachedRetry);
+        return fileCachedRetry;
       }
     }
 
@@ -127,6 +183,7 @@ export class LoginTokenHelper {
 
     if (shouldUseCache && !forceRefresh) {
       tokenCache.set(cacheKey, tokenDetails);
+      writeTokenToFile(getFileCachePath(email), tokenDetails);
     }
 
     return tokenDetails;

@@ -1,6 +1,8 @@
 import { ApiClient } from '../clients/apiClient';
 import { APIResponse } from '@playwright/test';
 
+export type FypKycType = 'FYP_MINIMUM' | 'FYP_FULL_KYC' | 'FYP_EKYC';
+
 export class CustomerKycApi {
     private apiClient: ApiClient;
 
@@ -33,10 +35,29 @@ export class CustomerKycApi {
             mode: 'DIGITAL',
             name: sanitizedName || 'Automated User', // Fallback if sanitization removes everything
             issuerCode: 'CSC',
-            // requestedBy: "251013071826442ID1UID4835956", // Optional? If required, we need to know where to get it.
             accountInit: true,
             docType: 'AADHAAR',
             docValue,
+        };
+    }
+
+    /**
+     * Build KYC update payload for FYP issuer.
+     * Unlike CSC, FYP KYC does not require docValue/docType/name.
+     * @param mobile - Mobile with country code (e.g. "919876543210")
+     * @param kycType - One of FYP_MINIMUM, FYP_FULL_KYC, FYP_E_KYC
+     */
+    static buildFypKycPayload(
+        mobile: string,
+        kycType: FypKycType
+    ): Record<string, unknown> {
+        return {
+            mobile,
+            kycType,
+            status: 'COMPLETED',
+            expiry: '2028-12-01',
+            mode: 'VKYC',
+            issuerCode: 'FYP',
         };
     }
 }

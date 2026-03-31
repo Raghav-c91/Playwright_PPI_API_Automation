@@ -87,8 +87,8 @@ test.describe('CSC FULL KYC Yearly Limits', () => {
         const mobileWithCountryCode = mobile.length === 10 ? `91${mobile}` : mobile;
         const cardholderAuth = await cardholderAuthHelper.authenticateCardholder(
             mobileWithCountryCode,
-            '111111',
-            '111111',
+            undefined,
+            undefined,
             { useCache: false }
         );
 
@@ -723,7 +723,12 @@ test.describe('CSC FULL KYC Yearly Limits', () => {
         const cardholderAuthHelper = new CardholderAuthHelper(request);
         const mobile = (customerPayload as any).mobile;
         const mobileWithCountryCode = mobile.length === 10 ? `91${mobile}` : mobile;
-        const auth = await cardholderAuthHelper.authenticateCardholder(mobileWithCountryCode, '111111', '111111', { useCache: false });
+        const auth = await cardholderAuthHelper.authenticateCardholder(
+            mobileWithCountryCode,
+            undefined,
+            undefined,
+            { useCache: false }
+        );
         const cardFlagsApi = new CardFlagsApi(apiClient);
         await cardFlagsApi.updateCardFlags(CardFlagsApi.buildCustomFlagsPayload(cardId, { ECOM_ENABLED: true, ATM_ENABLED: false, POS_ENABLED: false, CL_ENABLED: false }), auth.token);
 

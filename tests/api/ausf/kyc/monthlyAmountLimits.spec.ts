@@ -151,7 +151,7 @@ test.describe('AUSF Monthly Amount Limits', () => {
 
         if (needsAtmPin) {
             const atmPinHelper = new AtmPinHelper();
-            await atmPinHelper.setAtmPin(mobile, '111111', '111111');
+            await atmPinHelper.setAtmPin(mobile);
             console.log(`✅ Set ATM PIN for ${mobile}`);
         }
 

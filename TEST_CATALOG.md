@@ -8,7 +8,7 @@ This document provides a comprehensive overview of all test suites available for
 |:-------|:----------:|:------:|
 | **AUSF** | 15 | ✅ Complete |
 | **CSC** | 11 | ✅ Complete |
-| **IOB** | 4 | 🔄 In Progress |
+| **IOB** | 10 | 🔄 In Progress |
 | **Junio** | 1 | ✅ Complete |
 
 ---
@@ -68,8 +68,14 @@ This document provides a comprehensive overview of all test suites available for
 |:----------|:------------|:----------:|:------:|
 | `orgs/orgs.spec.ts` | Org Management: creation, approval, NCMC/GC/GPR programs | 8 | ✅ |
 | `cards/giftCard.spec.ts` | Gift Card: creation, activation (OTP flow) | 1 | ✅ |
+| `cards/gprRupay.spec.ts` | GPR Rupay: defaults, cardholder creation, Min KYC via headed browser (`iobKycPortalUrl`: `/iob`) | 2 | ✅ |
 | `cards/noKycNcmc.spec.ts` | No KYC NCMC: creation, InstaKit OTP, kit mapping | 2 | ✅ |
 | `cards/giftCardLimits.spec.ts` | Gift Card load limits: max ₹10k, count 1 | 5 | 🔄 |
+| `cards/cardOperations.spec.ts` | Lock/unlock & block per product: fresh GC, NCMC, GPR; block verified via rejected load + balance; GPR uses headed Min KYC | 6 | ✅ |
+| `kyc/gpr-min-kyc/perTransaction.spec.ts` | GPR Min KYC — **per-tx**: LOAD, POS, ECOM, POS+ECOM, TAP (ATM N/A — API blocks flag) | 5 | 🔄 |
+| `kyc/gpr-min-kyc/dailyLimits.spec.ts` | GPR Min KYC — **daily amount**: LOAD, POS, ECOM, POS+ECOM, TAP (ATM N/A) | 5 | 🔄 |
+| `kyc/gpr-min-kyc/monthlyLimits.spec.ts` | GPR Min KYC — **monthly**: LOAD, POS, ECOM, POS+ECOM, TAP (ATM N/A Min KYC) | 5 | 🔄 |
+| `kyc/gpr-min-kyc/transactionCount.spec.ts` | GPR Min KYC — **daily txn count**: LOAD, POS+ECOM, TAP | 3 | 🔄 |
 
 ### IOB Card Programs
 - **Gift Card**: Virtual card with OTP activation

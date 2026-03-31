@@ -160,7 +160,14 @@ test.describe('Indian Bank — Demo Transactions', () => {
                     // ── Balance BEFORE ──
                     const beforeRes = await cardsApi.fetchCardDetails(cardId, issuerToken);
                     const beforeBody = await safeParseBody(beforeRes);
-                    const balanceBefore = parseFloat(beforeBody?.wallets?.prepaidBalance || '0');
+                    const getBalance = (b: any): number => {
+                        const w = b?.wallets;
+                        if (!w) return 0;
+                        if (w.prepaidBalance !== undefined && w.prepaidBalance !== null) return parseFloat(String(w.prepaidBalance));
+                        if (Array.isArray(w.appBalances) && w.appBalances.length > 0) return parseFloat(w.appBalances[0]?.balance || '0');
+                        return 0;
+                    };
+                    const balanceBefore = getBalance(beforeBody);
                     console.log(`  ${txnType} — Balance before: ₹${balanceBefore}`);
 
                     const payload = buildDemoTxnPayload(cardId, txnType);
@@ -191,17 +198,23 @@ test.describe('Indian Bank — Demo Transactions', () => {
 
                     console.log(`  ${txnType} — RC: ${rc}${msg ? ` (${msg})` : ''}`);
 
-                    // ── Balance AFTER ──
-                    const afterRes = await cardsApi.fetchCardDetails(cardId, issuerToken);
-                    const afterBody = await safeParseBody(afterRes);
-                    const balanceAfter = parseFloat(afterBody?.wallets?.prepaidBalance || '0');
+                    // ── Balance AFTER (allow for eventual consistency: poll up to 3 times with 2s delay) ──
+                    let balanceAfter = balanceBefore;
+                    const txnAmount = parseFloat(payload.amount as string);
+                    for (let attempt = 1; attempt <= 3; attempt++) {
+                        if (attempt > 1) await new Promise(r => setTimeout(r, 2000));
+                        const afterRes = await cardsApi.fetchCardDetails(cardId, issuerToken);
+                        const afterBody = await safeParseBody(afterRes);
+                        balanceAfter = getBalance(afterBody);
+                        const diff = balanceBefore - balanceAfter;
+                        if (!shouldDebit || diff >= txnAmount) break;
+                    }
                     const diff = balanceBefore - balanceAfter;
                     console.log(`  ${txnType} — Balance after : ₹${balanceAfter}  (Δ ₹${diff})`);
 
                     if (shouldDebit) {
                         // Txn should work — balance must decrease by at least txn amount
                         // (may be more if issuer ATM fees apply)
-                        const txnAmount = parseFloat(payload.amount as string);
                         expect(diff, `${txnType} — expected at least ₹${txnAmount} debit but got ₹${diff}`).toBeGreaterThanOrEqual(txnAmount);
 
                         if (diff > txnAmount) {

@@ -359,7 +359,7 @@ test.describe('PhonePe Cardholders API', () => {
     test(`should load ₹100 to NCMC card via demoNcmcMoneyLoad`, async ({ }, testInfo) => {
         const defaults = DefaultsManager.getDefaults(ENV, 'phonepe');
         const cardId = (defaults as any)['DEFAULT_CARD_ID'];
-        const loadAmount = '100';
+        const loadAmount = '1000';
 
         if (!cardId) {
             throw new Error(`DEFAULT_CARD_ID not found in defaults.json for env "${ENV}". Run card creation first.`);

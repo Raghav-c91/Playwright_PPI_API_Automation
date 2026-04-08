@@ -42,7 +42,7 @@ function buildSuccessTxnPayload(cardId: string): Record<string, unknown> {
     return {
         eventId: '10232HM',
         txnId: `TXN${Date.now()}`,
-        amount: '100',
+        amount: '0.00',
         cardId,
         txnType: 'CL',
         txnCategory: 'MONEYADD_CASH',
@@ -184,7 +184,7 @@ test.describe('PhonePe — Notify Transaction Webhooks (Financial)', () => {
 
     // ─── Success Transaction ──────────────────────────────────────────────────
 
-    test('Positive : notify txn — SUCCESS payload has valid schema and txnStatus', async ({}, testInfo) => {
+    test('Positive : notify txn — SUCCESS payload has valid schema and txnStatus', async ({ }, testInfo) => {
         const notifyResponse = { statusCode: '00' };
         const payload = buildSuccessTxnPayload(cardId);
 
@@ -242,7 +242,7 @@ test.describe('PhonePe — Notify Transaction Webhooks (Financial)', () => {
 
     // ─── Failed Transaction ───────────────────────────────────────────────────
 
-    test('Positive : notify txn — FAILED payload has failureCode and failureReason', async ({}, testInfo) => {
+    test('Positive : notify txn — FAILED payload has failureCode and failureReason', async ({ }, testInfo) => {
         const notifyResponse = { statusCode: '00' };
         const payload = buildFailedTxnPayload(cardId);
 
@@ -301,7 +301,7 @@ test.describe('PhonePe — Notify Transaction Webhooks (Financial)', () => {
 
     // ─── Reversal Transaction ─────────────────────────────────────────────────
 
-    test('Positive : notify txn — REVERSAL payload has origTxnId and origTxnRRN', async ({}, testInfo) => {
+    test('Positive : notify txn — REVERSAL payload has origTxnId and origTxnRRN', async ({ }, testInfo) => {
         const notifyResponse = { statusCode: '00' };
         const payload = buildReversalTxnPayload(cardId);
 
@@ -364,7 +364,7 @@ test.describe('PhonePe — Notify Transaction Webhooks (Financial)', () => {
 
     // ─── Response Code Mapping ────────────────────────────────────────────────
 
-    test('Positive : notify txn — failureCode maps to documented failureReason', async ({}, testInfo) => {
+    test('Positive : notify txn — failureCode maps to documented failureReason', async ({ }, testInfo) => {
         const notifyResponse = { statusCode: '00' };
         const payload = buildFailedTxnPayload(cardId);
 
@@ -422,7 +422,7 @@ test.describe('PhonePe — Notify Transaction Webhooks (Financial)', () => {
 
     // ─── Sanity: tweaked payload → validation fails ─────────────────────────────
 
-    test('Sanity : notify txn — tweaked payload (missing txnCategory) fails schema validation', async ({}, testInfo) => {
+    test('Sanity : notify txn — tweaked payload (missing txnCategory) fails schema validation', async ({ }, testInfo) => {
         const payload = buildSuccessTxnPayload(cardId);
         delete (payload as Record<string, unknown>).txnCategory;
 

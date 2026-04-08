@@ -222,6 +222,46 @@ export class WebhookSiteReceiver {
         this.events = [];
     }
 
+    /**
+     * Recycle a webhook.site token — delete the old one and create a fresh one.
+     * This is needed because webhook.site free tier throttles tokens that have
+     * served too many requests.
+     * Returns the new public URL (caller must re-register with Card91 if needed).
+     */
+    async recycleToken(route: WebhookRoute, defaultResponse?: object): Promise<string> {
+        const oldUuid = this.tokens.get(route);
+
+        // Delete old token
+        if (oldUuid) {
+            try {
+                await fetch(`${API_BASE}/token/${oldUuid}`, { method: 'DELETE' });
+            } catch { /* ignore */ }
+        }
+
+        // Create a fresh token
+        const response = defaultResponse || { statusCode: '00' };
+        const resp = await fetch(`${API_BASE}/token`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: JSON.stringify({
+                default_status: 200,
+                default_content: JSON.stringify(response),
+                default_content_type: 'application/json',
+            }),
+        });
+
+        if (!resp.ok) {
+            const text = await resp.text();
+            throw new Error(`[webhook.site] Failed to recycle token for "${route}": ${resp.status} ${text}`);
+        }
+
+        const data = (await resp.json()) as { uuid: string };
+        this.tokens.set(route, data.uuid);
+        const newUrl = `${API_BASE}/${data.uuid}`;
+        console.log(`[webhook.site] Recycled ${route} → ${newUrl}`);
+        return newUrl;
+    }
+
     /** Stop polling and delete webhook.site tokens. */
     async stop(): Promise<void> {
         if (this.pollTimer) {

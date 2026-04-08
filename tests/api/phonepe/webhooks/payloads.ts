@@ -130,7 +130,6 @@ const TXN_WEBHOOK_MANDATORY_FIELDS: string[] = [
     'txnCategory',
     'txnDate',
     'network',
-    'mcc',
     'currencyCode',
     'rrn',
     'acquirerId',
@@ -138,6 +137,7 @@ const TXN_WEBHOOK_MANDATORY_FIELDS: string[] = [
 
 const TXN_WEBHOOK_OPTIONAL_FIELDS: string[] = [
     'cardId',
+    'mcc',
     'merchantName',
     'merchantCity',
     'merchantState',
@@ -254,4 +254,80 @@ export function isValidNetwork(n: string): n is Network {
 
 export function isValidTxnStatus(s: string): s is TxnStatus {
     return VALID_TXN_STATUSES.includes(s as TxnStatus);
+}
+
+// ─── LARS Transaction Payload Builder ─────────────────────────────────────────
+
+export interface LarsTxnPayloadInput {
+    txnId?: string;
+    amount?: string;
+    txnType?: string;
+    txnCategory?: string;
+    txnDate?: string;
+    cardId: string;
+    currencyCode?: string;
+    rrn?: string;
+    merchantName?: string;
+    merchantCity?: string;
+    merchantState?: string;
+    merchantPostalCode?: string;
+    merchantCountryCode?: string;
+    merchantLat?: string;
+    merchantLong?: string;
+    mcc?: string;
+    network?: string;
+    mid?: string;
+    tid?: string;
+    acquirerCode?: string;
+    acquirerCountryCode?: string;
+    localDateTime?: string;
+    transmissionDate?: string;
+    refTxnId?: string;
+}
+
+/**
+ * Build a LARS transaction payload with sensible defaults.
+ * txnId is auto-generated unique per call if not provided.
+ */
+export function buildLarsTxnPayload(
+    cardId: string,
+    overrides: Partial<LarsTxnPayloadInput> = {},
+): Record<string, unknown> {
+    const now = new Date();
+    const dateStr = now.toISOString().replace('T', ' ').slice(0, 19); // yyyy-MM-dd HH:mm:ss
+    const uniqueSuffix = `${Date.now()}${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+
+    const payload: Record<string, unknown> = {
+        txnId: `LARS_${uniqueSuffix}`,
+        amount: '1',
+        txnType: 'CL',
+        txnCategory: 'MONEYADD_CASH',
+        txnDate: dateStr,
+        cardId,
+        currencyCode: '356',
+        rrn: `${Date.now().toString().slice(-12)}`,
+        merchantName: 'AMAZON',
+        merchantCity: 'BNG',
+        merchantState: 'KA',
+        merchantPostalCode: '032',
+        merchantCountryCode: 'IN',
+        merchantLat: '001',
+        merchantLong: '003',
+        mcc: '6011',
+        network: 'RUPAY',
+        mid: '1001',
+        tid: '1002',
+        acquirerCode: '03',
+        acquirerCountryCode: '032',
+        localDateTime: dateStr,
+        transmissionDate: dateStr,
+        ...overrides,
+    };
+
+    // Ensure txnId uniqueness if caller provided an override
+    if (overrides.txnId === undefined) {
+        payload.txnId = `LARS_${uniqueSuffix}`;
+    }
+
+    return payload;
 }

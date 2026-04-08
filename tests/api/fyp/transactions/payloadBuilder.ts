@@ -1,6 +1,6 @@
 import { TestDataGenerator } from '../../../../utils/testDataGenerator';
 
-export type TxnType = 'ATM' | 'ECOM' | 'POS' | 'TAP';
+export type TxnType = 'ATM' | 'ECOM' | 'POS' | 'TAP' | 'DIRECT';
 
 export function buildDemoTxnPayload(
     cardId: string,

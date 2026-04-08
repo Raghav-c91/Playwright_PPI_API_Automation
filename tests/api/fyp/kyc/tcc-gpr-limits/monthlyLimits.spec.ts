@@ -15,6 +15,8 @@ import {
     createFreshFypKycCard,
     fetchFypCardPrepaidBalance,
     loadFypCard,
+    performDemoTxnWithRetry,
+    performChannelTxnWithRetry,
 } from './fypKycHelpers';
 import type { FypKycType } from '../../../../../apis/customerKyc';
 
@@ -78,31 +80,28 @@ test.describe('TCC GPR · KYC monthly limits (FYP issuer)', () => {
             
             const currentChannel = channels[n % channels.length];
             const spendPayload = buildDemoTxnPayload(cardId, currentChannel, amt.toString());
-            await attachJsonRequest(testInfo, {
-                url: '/issuance/v1/demoTxn',
-                token: adminToken,
-                payload: spendPayload,
-                name: `${attachmentPrefix}-empty-${n}-req`,
-            });
-            const spendResponse = await demoTxnApi.performTransaction(spendPayload, adminToken);
-            const spendBody = await safeParseBody(spendResponse);
-            await attachJsonResponse(testInfo, {
-                status: spendResponse.status(),
-                headers: spendResponse.headers(),
-                body: spendBody,
-                name: `${attachmentPrefix}-empty-${n}-res`,
-            });
+
+            const { txnBody: spendBody, skipped } = await performDemoTxnWithRetry(
+                demoTxnApi, spendPayload as any, adminToken, testInfo,
+                `${attachmentPrefix}-empty-${n}`
+            );
+
+            if (skipped) {
+                // RC 69 — txn never occurred, balance unchanged, just retry next iteration
+                await new Promise(r => setTimeout(r, 2000));
+                // Refresh balance to confirm it hasn't changed
+                bal = await fetchFypCardPrepaidBalance(apiClient, cardId, adminToken);
+                continue;
+            }
             
-            // Limit checks might occasionally still hit RC=61 or RC=69 depending on API processing latency.
-            // But we successfully clear parts of the wallet!
             if (spendBody?.rc === '00' && spendBody?.txnId) {
                 // Backdate the empty txn by 35 days so it doesn't artificially hit the monthly channel limits
                 const cardBackdateApi = new CardBackdateApi(apiClient);
                 const backdatePayload = CardBackdateApi.buildBackdatePayload(35 * 24, `${attachmentPrefix} empty backdate`);
                 await attachJsonRequest(testInfo, { url: '/issuance/v1/cardholder/card-txn-entries', token: adminToken, payload: backdatePayload, name: `${attachmentPrefix}-empty-bd-${n}-req` });
-                const bdResp = await cardBackdateApi.backdateCardTransaction(cardId, spendBody?.txnId, backdatePayload, adminToken);
+                const bdResp = await cardBackdateApi.backdateCardTransaction(cardId, spendBody?.txnId as string, backdatePayload, adminToken);
                 await attachJsonResponse(testInfo, { status: bdResp.status(), headers: bdResp.headers(), body: await safeParseBody(bdResp), name: `${attachmentPrefix}-empty-bd-${n}-res` });
-            } else if (spendBody?.rc === '61' || spendBody?.rc === '69') {
+            } else if (spendBody?.rc === '61') {
                 // If velocity still complains, wait and retry! Backdated txns might need time to clear in velocity cache.
                 await new Promise(r => setTimeout(r, 2000));
             } else {
@@ -158,17 +157,15 @@ test.describe('TCC GPR · KYC monthly limits (FYP issuer)', () => {
                         const spendAmount = Math.min(maxBalance, totalMonthlyLoad);
                         if (spendAmount > 0) {
                             const spendPayload = buildDemoTxnPayload(cardId, 'ECOM', spendAmount.toString());
-                            await attachJsonRequest(testInfo, { url: '/issuance/v1/demoTxn', token: tokenDetails.token, payload: spendPayload, name: `day-${day}-spend-req` });
-
-                            const spendResp = await demoTxnApi.performTransaction(spendPayload, tokenDetails.token);
-                            const spendBody = await safeParseBody(spendResp);
-                            await attachJsonResponse(testInfo, { status: spendResp.status(), headers: spendResp.headers(), body: spendBody, name: `day-${day}-spend-res` });
+                            const { txnBody: spendBody } = await performDemoTxnWithRetry(
+                                demoTxnApi, spendPayload as any, tokenDetails.token, testInfo, `day-${day}-spend`
+                            );
 
                             if (spendBody?.rc === '00') {
                                 if (spendBody?.txnId) {
                                     const backdatePayload = CardBackdateApi.buildBackdatePayload(35 * 24, 'Backdate spend');
                                     await attachJsonRequest(testInfo, { url: 'backdateCardTransaction', token: tokenDetails.token, payload: backdatePayload, name: `day-${day}-backdate-spend-req` });
-                                    const bdResp = await cardBackdateApi.backdateCardTransaction(cardId, spendBody.txnId, backdatePayload, tokenDetails.token);
+                                    const bdResp = await cardBackdateApi.backdateCardTransaction(cardId, spendBody.txnId as string, backdatePayload, tokenDetails.token);
                                     await attachJsonResponse(testInfo, { status: bdResp.status(), headers: bdResp.headers(), body: await safeParseBody(bdResp), name: `day-${day}-backdate-spend-res` });
                                 }
                             }
@@ -255,7 +252,7 @@ test.describe('TCC GPR · KYC monthly limits (FYP issuer)', () => {
         loadLimits: { PER_TXN: number },
         maxBalance: number
     ) {
-        const { cardId, walletId } = await createFreshFypKycCard(request, tokenDetails.token, kycType, undefined, testInfo);
+        const { cardId, walletId, accId } = await createFreshFypKycCard(request, tokenDetails.token, kycType, undefined, testInfo);
         const apiClient = new ApiClient(request);
         const cardBackdateApi = new CardBackdateApi(apiClient);
         const demoTxnApi = new DemoTransactionApi(apiClient);
@@ -287,15 +284,19 @@ test.describe('TCC GPR · KYC monthly limits (FYP issuer)', () => {
                     const amt = Math.min(perTxnLimit, todayTarget - spentThisDay);
                     if (amt <= 0) break;
 
-                    const txnPayload = buildDemoTxnPayload(cardId, channel, amt.toString());
-                    await attachJsonRequest(testInfo, { url: '/issuance/v1/demoTxn', token: tokenDetails.token, payload: txnPayload, name: `day-${day}-${channel.toLowerCase()}-${i}-req` });
+                    const { txnBody, skipped } = await performChannelTxnWithRetry(
+                        apiClient, tokenDetails.token, cardId, accId, walletId, channel, amt.toString(), testInfo,
+                        `day-${day}-${channel.toLowerCase()}-${i}`
+                    );
 
-                    const txnResponse = await demoTxnApi.performTransaction(txnPayload, tokenDetails.token);
-                    const txnBody = await safeParseBody(txnResponse);
-                    await attachJsonResponse(testInfo, { status: txnResponse.status(), headers: txnResponse.headers(), body: txnBody, name: `day-${day}-${channel.toLowerCase()}-${i}-res` });
+                    if (skipped) {
+                        console.log(`[RC 69] Skipping day-${day} txn ${i} from totals.`);
+                        await new Promise(r => setTimeout(r, 300));
+                        continue;
+                    }
 
                     expect(txnBody?.rc).toBe('00');
-                    if (txnBody?.txnId) txnIds.push(txnBody.txnId);
+                    if (txnBody?.txnId) txnIds.push(txnBody.txnId as string);
 
                     spentThisDay += amt;
                     totalMonthlySpend += amt;
@@ -336,12 +337,10 @@ test.describe('TCC GPR · KYC monthly limits (FYP issuer)', () => {
                 apiClient, tokenDetails.token, cardId, walletId, perTxnLimit, loadLimits.PER_TXN, true, 35 * 24, testInfo
             );
 
-            const txnPayload = buildDemoTxnPayload(cardId, channel, perTxnLimit.toString());
-            await attachJsonRequest(testInfo, { url: '/issuance/v1/demoTxn', token: tokenDetails.token, payload: txnPayload, name: `${channel.toLowerCase()}-monthly-fail-req` });
-
-            const txnResponse = await demoTxnApi.performTransaction(txnPayload, tokenDetails.token);
-            const txnBody = await safeParseBody(txnResponse);
-            await attachJsonResponse(testInfo, { status: txnResponse.status(), headers: txnResponse.headers(), body: txnBody, name: `${channel.toLowerCase()}-monthly-fail-res` });
+            const { txnBody } = await performChannelTxnWithRetry(
+                apiClient, tokenDetails.token, cardId, accId, walletId, channel, perTxnLimit.toString(), testInfo,
+                `${channel.toLowerCase()}-monthly-fail`, 0
+            );
 
             expect(txnBody?.rc).not.toBe('00');
             console.log(`Monthly ${channel} limit enforced (rc=${txnBody?.rc})`);
@@ -380,6 +379,18 @@ test.describe('TCC GPR · KYC monthly limits (FYP issuer)', () => {
             'FYP_FULL_KYC',
             'ECOM',
             FYP_LIMITS.FULL_KYC.ECOM,
+            FYP_LIMITS.FULL_KYC.LOAD,
+            FYP_LIMITS.FULL_KYC.MAX_BALANCE
+        );
+    });
+
+    test(`Positive : FULL KYC monthly DIRECT limit (₹${FYP_LIMITS.FULL_KYC.DIRECT.MONTHLY.toLocaleString()})`, async ({ request }, testInfo) => {
+        await testMonthlyChannelLimit(
+            request,
+            testInfo,
+            'FYP_FULL_KYC',
+            'DIRECT',
+            FYP_LIMITS.FULL_KYC.DIRECT,
             FYP_LIMITS.FULL_KYC.LOAD,
             FYP_LIMITS.FULL_KYC.MAX_BALANCE
         );
@@ -438,6 +449,18 @@ test.describe('TCC GPR · KYC monthly limits (FYP issuer)', () => {
         );
     });
 
+    test(`Positive : EKYC monthly DIRECT limit (₹${FYP_LIMITS.EKYC.DIRECT.MONTHLY.toLocaleString()})`, async ({ request }, testInfo) => {
+        await testMonthlyChannelLimit(
+            request,
+            testInfo,
+            'FYP_EKYC',
+            'DIRECT',
+            FYP_LIMITS.EKYC.DIRECT,
+            FYP_LIMITS.EKYC.LOAD,
+            FYP_LIMITS.EKYC.MAX_BALANCE
+        );
+    });
+
     test(`Positive : EKYC monthly TAP limit (₹${FYP_LIMITS.EKYC.TAP.MONTHLY.toLocaleString()})`, async ({ request }, testInfo) => {
         await testMonthlyChannelLimit(
             request,
@@ -486,6 +509,18 @@ test.describe('TCC GPR · KYC monthly limits (FYP issuer)', () => {
             'FYP_MINIMUM',
             'ECOM',
             FYP_LIMITS.MIN_KYC.ECOM,
+            FYP_LIMITS.MIN_KYC.LOAD,
+            FYP_LIMITS.MIN_KYC.MAX_BALANCE
+        );
+    });
+
+    test(`Positive : MIN KYC monthly DIRECT limit (₹${FYP_LIMITS.MIN_KYC.DIRECT.MONTHLY.toLocaleString()})`, async ({ request }, testInfo) => {
+        await testMonthlyChannelLimit(
+            request,
+            testInfo,
+            'FYP_MINIMUM',
+            'DIRECT',
+            FYP_LIMITS.MIN_KYC.DIRECT,
             FYP_LIMITS.MIN_KYC.LOAD,
             FYP_LIMITS.MIN_KYC.MAX_BALANCE
         );

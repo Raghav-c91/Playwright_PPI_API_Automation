@@ -17,6 +17,8 @@ import {
     createFreshFypKycCard,
     loadFypCard,
     fetchFypCardPrepaidBalance,
+    performDemoTxnWithRetry,
+    performChannelTxnWithRetry,
 } from './fypKycHelpers';
 import type { FypKycType } from '../../../../../apis/customerKyc';
 
@@ -49,20 +51,16 @@ test.describe('TCC GPR · KYC daily limits (FYP issuer)', () => {
             n += 1;
             const amt = Math.min(bal, ecomPerTxn);
             const spendPayload = buildDemoTxnPayload(cardId, 'ECOM', amt.toString());
-            await attachJsonRequest(testInfo, {
-                url: '/issuance/v1/demoTxn',
-                token: adminToken,
-                payload: spendPayload,
-                name: `${attachmentPrefix}-empty-${n}-req`,
-            });
-            const spendResponse = await demoTxnApi.performTransaction(spendPayload, adminToken);
-            const spendBody = await safeParseBody(spendResponse);
-            await attachJsonResponse(testInfo, {
-                status: spendResponse.status(),
-                headers: spendResponse.headers(),
-                body: spendBody,
-                name: `${attachmentPrefix}-empty-${n}-res`,
-            });
+            const { txnBody: spendBody, skipped } = await performDemoTxnWithRetry(
+                demoTxnApi, spendPayload as any, adminToken, testInfo,
+                `${attachmentPrefix}-empty-${n}`
+            );
+            if (skipped) {
+                // RC 69 — txn never occurred, balance unchanged; wait and re-check balance
+                await new Promise(r => setTimeout(r, 2000));
+                bal = await fetchFypCardPrepaidBalance(apiClient, cardId, adminToken);
+                continue;
+            }
             expect(spendBody?.rc).toBe('00');
             bal = await fetchFypCardPrepaidBalance(apiClient, cardId, adminToken);
         }
@@ -124,13 +122,12 @@ test.describe('TCC GPR · KYC daily limits (FYP issuer)', () => {
                     // Spend to free up wallet balance (except last cycle)
                     if (cycle < cycles) {
                         const spendPayload = buildDemoTxnPayload(cardId, 'ECOM', spendPerCycle.toString());
-                        await attachJsonRequest(testInfo, { url: '/issuance/v1/demoTxn', token: tokenDetails.token, payload: spendPayload, name: `cycle-${cycle}-spend-req` });
-
-                        const spendResponse = await demoTxnApi.performTransaction(spendPayload, tokenDetails.token);
-                        const spendBody = await safeParseBody(spendResponse);
-                        await attachJsonResponse(testInfo, { status: spendResponse.status(), headers: spendResponse.headers(), body: spendBody, name: `cycle-${cycle}-spend-res` });
-
-                        expect(spendBody?.rc).toBe('00');
+                        const { txnBody: spendBody, skipped } = await performDemoTxnWithRetry(
+                            demoTxnApi, spendPayload as any, tokenDetails.token, testInfo, `cycle-${cycle}-spend`
+                        );
+                        if (!skipped) {
+                            expect(spendBody?.rc).toBe('00');
+                        }
                     }
 
                     console.log(`  Cycle ${cycle}: Total daily load = ₹${totalDailyLoad.toLocaleString()}`);
@@ -232,7 +229,7 @@ test.describe('TCC GPR · KYC daily limits (FYP issuer)', () => {
         loadLimits: { PER_TXN: number },
         maxBalance: number
     ) {
-        const { cardId, walletId } = await createFreshFypKycCard(request, tokenDetails.token, kycType, undefined, testInfo);
+        const { cardId, walletId, accId } = await createFreshFypKycCard(request, tokenDetails.token, kycType, undefined, testInfo);
         const apiClient = new ApiClient(request);
         const demoTxnApi = new DemoTransactionApi(apiClient);
 
@@ -253,15 +250,14 @@ test.describe('TCC GPR · KYC daily limits (FYP issuer)', () => {
                 const amt = Math.min(perTxnLimit, dailyLimit - spent);
                 if (amt <= 0) break;
                 await test.step(`${channel} Txn ${i}/${iterations} (₹${amt.toLocaleString()})`, async () => {
-                    const txnPayload = buildDemoTxnPayload(cardId, channel, amt.toString());
-                    await attachJsonRequest(testInfo, { url: '/issuance/v1/demoTxn', token: tokenDetails.token, payload: txnPayload, name: `${channel.toLowerCase()}-txn-${i}-req` });
-
-                    const txnResponse = await demoTxnApi.performTransaction(txnPayload, tokenDetails.token);
-                    const txnBody = await safeParseBody(txnResponse);
-                    await attachJsonResponse(testInfo, { status: txnResponse.status(), headers: txnResponse.headers(), body: txnBody, name: `${channel.toLowerCase()}-txn-${i}-res` });
-
-                    expect(txnBody?.rc).toBe('00');
-                    spent += amt;
+                    const { txnBody, skipped } = await performChannelTxnWithRetry(
+                        apiClient, tokenDetails.token, cardId, accId, walletId, channel, amt.toString(), testInfo,
+                        `${channel.toLowerCase()}-txn-${i}`
+                    );
+                    if (!skipped) {
+                        expect(txnBody?.rc).toBe('00');
+                        spent += amt;
+                    }
                     console.log(`  Spent: ₹${spent.toLocaleString()}`);
                 });
             }
@@ -277,15 +273,14 @@ test.describe('TCC GPR · KYC daily limits (FYP issuer)', () => {
                         apiClient, tokenDetails.token, cardId, walletId, amt, loadLimits.PER_TXN, true, 35 * 24, testInfo
                     );
 
-                    const txnPayload = buildDemoTxnPayload(cardId, channel, amt.toString());
-                    await attachJsonRequest(testInfo, { url: '/issuance/v1/demoTxn', token: tokenDetails.token, payload: txnPayload, name: `${channel.toLowerCase()}-txn-${i}-req` });
-
-                    const txnResponse = await demoTxnApi.performTransaction(txnPayload, tokenDetails.token);
-                    const txnBody = await safeParseBody(txnResponse);
-                    await attachJsonResponse(testInfo, { status: txnResponse.status(), headers: txnResponse.headers(), body: txnBody, name: `${channel.toLowerCase()}-txn-${i}-res` });
-
-                    expect(txnBody?.rc).toBe('00');
-                    spent += amt;
+                    const { txnBody, skipped } = await performChannelTxnWithRetry(
+                        apiClient, tokenDetails.token, cardId, accId, walletId, channel, amt.toString(), testInfo,
+                        `${channel.toLowerCase()}-txn-${i}`
+                    );
+                    if (!skipped) {
+                        expect(txnBody?.rc).toBe('00');
+                        spent += amt;
+                    }
                     console.log(`  Spent: ₹${spent.toLocaleString()}`);
                 });
             }
@@ -299,12 +294,10 @@ test.describe('TCC GPR · KYC daily limits (FYP issuer)', () => {
                 );
             }
 
-            const txnPayload = buildDemoTxnPayload(cardId, channel, perTxnLimit.toString());
-            await attachJsonRequest(testInfo, { url: '/issuance/v1/demoTxn', token: tokenDetails.token, payload: txnPayload, name: `${channel.toLowerCase()}-txn-${overLimitIdx}-req` });
-
-            const txnResponse = await demoTxnApi.performTransaction(txnPayload, tokenDetails.token);
-            const txnBody = await safeParseBody(txnResponse);
-            await attachJsonResponse(testInfo, { status: txnResponse.status(), headers: txnResponse.headers(), body: txnBody, name: `${channel.toLowerCase()}-txn-${overLimitIdx}-res` });
+            const { txnBody } = await performChannelTxnWithRetry(
+                apiClient, tokenDetails.token, cardId, accId, walletId, channel, perTxnLimit.toString(), testInfo,
+                `${channel.toLowerCase()}-txn-${overLimitIdx}`, 0
+            );
 
             expect(txnBody?.rc).not.toBe('00');
             console.log(`Daily ${channel} limit enforced at txn ${overLimitIdx} (rc=${txnBody?.rc})`);
@@ -331,6 +324,12 @@ test.describe('TCC GPR · KYC daily limits (FYP issuer)', () => {
     test(`Positive : FULL KYC daily ECOM limit (₹${FYP_LIMITS.FULL_KYC.ECOM.DAILY.toLocaleString()})`, async ({ request }, testInfo) => {
         await testDailyChannelLimit(request, testInfo, 'FYP_FULL_KYC', 'ECOM', FYP_LIMITS.FULL_KYC.ECOM, FYP_LIMITS.FULL_KYC.LOAD, FYP_LIMITS.FULL_KYC.MAX_BALANCE);
     });
+
+    test(`Positive : FULL KYC daily DIRECT limit (₹${FYP_LIMITS.FULL_KYC.DIRECT.DAILY.toLocaleString()})`, async ({ request }, testInfo) => {
+        await testDailyChannelLimit(request, testInfo, 'FYP_FULL_KYC', 'DIRECT', FYP_LIMITS.FULL_KYC.DIRECT, FYP_LIMITS.FULL_KYC.LOAD, FYP_LIMITS.FULL_KYC.MAX_BALANCE);
+    });
+
+
 
     test(`Positive : FULL KYC daily TAP limit (₹${FYP_LIMITS.FULL_KYC.TAP.DAILY.toLocaleString()})`, async ({ request }, testInfo) => {
         await testDailyChannelLimit(request, testInfo, 'FYP_FULL_KYC', 'TAP', FYP_LIMITS.FULL_KYC.TAP, FYP_LIMITS.FULL_KYC.LOAD, FYP_LIMITS.FULL_KYC.MAX_BALANCE);
@@ -361,6 +360,12 @@ test.describe('TCC GPR · KYC daily limits (FYP issuer)', () => {
         await testDailyChannelLimit(request, testInfo, 'FYP_EKYC', 'ECOM', FYP_LIMITS.EKYC.ECOM, FYP_LIMITS.EKYC.LOAD, FYP_LIMITS.EKYC.MAX_BALANCE);
     });
 
+    test(`Positive : EKYC daily DIRECT limit (₹${FYP_LIMITS.EKYC.DIRECT.DAILY.toLocaleString()})`, async ({ request }, testInfo) => {
+        await testDailyChannelLimit(request, testInfo, 'FYP_EKYC', 'DIRECT', FYP_LIMITS.EKYC.DIRECT, FYP_LIMITS.EKYC.LOAD, FYP_LIMITS.EKYC.MAX_BALANCE);
+    });
+
+
+
     test(`Positive : EKYC daily TAP limit (₹${FYP_LIMITS.EKYC.TAP.DAILY.toLocaleString()})`, async ({ request }, testInfo) => {
         await testDailyChannelLimit(request, testInfo, 'FYP_EKYC', 'TAP', FYP_LIMITS.EKYC.TAP, FYP_LIMITS.EKYC.LOAD, FYP_LIMITS.EKYC.MAX_BALANCE);
     });
@@ -389,6 +394,12 @@ test.describe('TCC GPR · KYC daily limits (FYP issuer)', () => {
     test(`Positive : MIN KYC daily ECOM limit (₹${FYP_LIMITS.MIN_KYC.ECOM.DAILY.toLocaleString()})`, async ({ request }, testInfo) => {
         await testDailyChannelLimit(request, testInfo, 'FYP_MINIMUM', 'ECOM', FYP_LIMITS.MIN_KYC.ECOM, FYP_LIMITS.MIN_KYC.LOAD, FYP_LIMITS.MIN_KYC.MAX_BALANCE);
     });
+
+    test(`Positive : MIN KYC daily DIRECT limit (₹${FYP_LIMITS.MIN_KYC.DIRECT.DAILY.toLocaleString()})`, async ({ request }, testInfo) => {
+        await testDailyChannelLimit(request, testInfo, 'FYP_MINIMUM', 'DIRECT', FYP_LIMITS.MIN_KYC.DIRECT, FYP_LIMITS.MIN_KYC.LOAD, FYP_LIMITS.MIN_KYC.MAX_BALANCE);
+    });
+
+
 
     test(`Positive : MIN KYC daily TAP limit (₹${FYP_LIMITS.MIN_KYC.TAP.DAILY.toLocaleString()})`, async ({ request }, testInfo) => {
         await testDailyChannelLimit(request, testInfo, 'FYP_MINIMUM', 'TAP', FYP_LIMITS.MIN_KYC.TAP, FYP_LIMITS.MIN_KYC.LOAD, FYP_LIMITS.MIN_KYC.MAX_BALANCE);

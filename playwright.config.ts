@@ -19,6 +19,13 @@ const phonepeBaseURL = env === 'qa'
     ? 'https://ppi-api.ppsb.card91.in/'
     : process.env.PHONEPE_BASE_URL || 'https://ppi-api.ppsb.card91.in/';
 
+// LARS (transaction simulation) runs on its own domain
+export const larsBaseURL = env === 'qa'
+  ? 'https://ppi-lars.ppqa.card91.in'
+  : env === 'sb'
+    ? 'https://ppi-lars.ppsb.card91.in'
+    : process.env.LARS_BASE_URL || 'https://ppi-lars.ppsb.card91.in';
+
 // IOB Customer portal URL
 export const iobCustomerBaseUrl = env === 'qa'
   ? 'https://customer-iob.qual.card91.in/'

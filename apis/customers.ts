@@ -33,5 +33,20 @@ export class CustomerApi {
             },
         });
     }
+
+    /**
+     * Create a direct spend transaction
+     * @param payload - The direct spend transaction payload
+     * @param token - Authentication token
+     * @returns API response
+     */
+    async createDirectTransaction(payload: Record<string, unknown>, token: string): Promise<APIResponse> {
+        return await this.client.post('/issuance/v1/customers/txns/create', payload, {
+            timeout: 60000,
+            headers: {
+                Authorization: `Bearer ${token}`,
+            },
+        });
+    }
 }
 

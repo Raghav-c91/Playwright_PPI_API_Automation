@@ -123,7 +123,7 @@ test.describe('PhonePe — Validate Transaction Webhooks (Financial)', () => {
 
     // ─── MONEYADD_CASH — Approve ──────────────────────────────────────────────
 
-    test('Positive : validate txn — MONEYADD_CASH payload has valid mandatory fields', async ({}, testInfo) => {
+    test('Positive : validate txn — MONEYADD_CASH payload has valid mandatory fields', async ({ }, testInfo) => {
         const validateResponse = {
             statusCode: '00',
             message: VALIDATE_TXN_STATUS_MAP['00'],
@@ -186,7 +186,7 @@ test.describe('PhonePe — Validate Transaction Webhooks (Financial)', () => {
 
     // ─── MONEYADD_ACC — Reject ────────────────────────────────────────────────
 
-    test('Positive : validate txn — MONEYADD_ACC payload — respond with statusCode 01 (no balance)', async ({}, testInfo) => {
+    test('Positive : validate txn — MONEYADD_ACC payload — respond with statusCode 01 (no balance)', async ({ }, testInfo) => {
         const validateResponse = {
             statusCode: '01' as const,
             message: VALIDATE_TXN_STATUS_MAP['01'],
@@ -250,7 +250,7 @@ test.describe('PhonePe — Validate Transaction Webhooks (Financial)', () => {
 
     // ─── OFFLINE_BALANCE_CHECK ────────────────────────────────────────────────
 
-    test('Positive : validate txn — OFFLINE_BALANCE_CHECK responds with ncmcDeltaBalance', async ({}, testInfo) => {
+    test('Positive : validate txn — OFFLINE_BALANCE_CHECK responds with ncmcDeltaBalance', async ({ }, testInfo) => {
         const validateResponse = {
             statusCode: '00' as const,
             message: VALIDATE_TXN_STATUS_MAP['00'],
@@ -318,7 +318,7 @@ test.describe('PhonePe — Validate Transaction Webhooks (Financial)', () => {
 
     // ─── Merchant & Amount Field Validation ───────────────────────────────────
 
-    test('Positive : validate txn — merchant and amount fields are well-formed', async ({}, testInfo) => {
+    test('Positive : validate txn — merchant and amount fields are well-formed', async ({ }, testInfo) => {
         const validateResponse = {
             statusCode: '00',
             message: VALIDATE_TXN_STATUS_MAP['00'],

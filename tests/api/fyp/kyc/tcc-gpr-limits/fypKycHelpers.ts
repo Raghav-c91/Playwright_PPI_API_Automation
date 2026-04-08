@@ -16,6 +16,7 @@ import {
     TCC_GPR_WALLET_ID,
 } from '../../../../../constants/fyp/org.constants';
 import { safeParseBody, attachJsonRequest, attachJsonResponse } from '../../../helpers/apiTestUtils';
+import { DemoTransactionApi } from '../../../../../apis/demoTransactions';
 import {
     buildFypCustomerPayload,
     buildFypCardholderPayload,
@@ -70,7 +71,7 @@ export async function createFreshFypKycCard(
     kycType: FypKycType,
     flagsOverride?: Partial<CardFlags>,
     testInfo?: TestInfo
-): Promise<{ cardId: string; walletId: string; mobile: string }> {
+): Promise<{ cardId: string; walletId: string; mobile: string; accId: string }> {
     const defaults = DefaultsManager.getDefaults(ENV, 'fyp');
     const orgId = ORG_ID || defaults.DEFAULT_ORG_ID;
     const cardProgramId = TCC_GPR_CARD_PROGRAM_ID || defaults.DEFAULT_TCC_GPR_CARD_PROGRAM_ID;
@@ -118,6 +119,8 @@ export async function createFreshFypKycCard(
         const errBody = await safeParseBody(customerResponse!);
         throw new Error(`Customer creation failed with status ${customerResponse?.status()}: ${JSON.stringify(errBody)}`);
     }
+    const finalCustomerBody = await safeParseBody(customerResponse);
+    const accId = (finalCustomerBody as any)?.accId as string;
 
     // 2. Apply KYC (required before createCardholder; repeated after card below so issuance picks it up)
     const kycPayload = CustomerKycApi.buildFypKycPayload(mobileWithCountry, kycType);
@@ -232,7 +235,7 @@ export async function createFreshFypKycCard(
     }
 
     console.log(`[Setup] ${kycType} card creation complete: ${cardId}`);
-    return { cardId, walletId, mobile };
+    return { cardId, walletId, mobile, accId };
 }
 
 /** Default backdate hours for load operations (e.g., 24h = 1 day) */
@@ -305,4 +308,156 @@ export async function fetchFypCardPrepaidBalance(
     const res = await cardsApi.fetchCardDetails(cardId, adminToken);
     const body = (await safeParseBody(res)) as Record<string, unknown>;
     return extractFypPrepaidBalance(body);
+}
+
+/**
+ * Perform a demo transaction with automatic RC 69 retry logic.
+ *
+ * RC semantics:
+ *   "00" → success, amount debited — count this txn
+ *   "61" → KYC spend limit hit — count this txn (caller decides what to do)
+ *   "69" → issuer timeout, txn never occurred — do NOT count, retry automatically
+ *
+ * On RC 69 the log attachment name is suffixed with "(Retry (69 case))" so it
+ * is clearly visible in the Playwright test report.
+ *
+ * @returns { txnBody, skipped } — skipped=true means all retries got RC 69
+ *          and the amount should NOT be added to any cumulative total.
+ */
+export async function performDemoTxnWithRetry(
+    demoTxnApi: DemoTransactionApi,
+    txnPayload: Record<string, unknown>,
+    adminToken: string,
+    testInfo: TestInfo,
+    attachmentName: string,
+    maxRetries: number = 3
+): Promise<{ txnBody: Record<string, unknown>; skipped: boolean }> {
+    let attempt = 0;
+    while (attempt <= maxRetries) {
+        const isRetry = attempt > 0;
+        const reqName = isRetry ? `${attachmentName}-req(Retry (69 case))` : `${attachmentName}-req`;
+        const resName = isRetry ? `${attachmentName}-res(Retry (69 case))` : `${attachmentName}-res`;
+
+        await attachJsonRequest(testInfo, {
+            url: '/issuance/v1/demoTxn',
+            token: adminToken,
+            payload: txnPayload,
+            name: reqName,
+        });
+
+        const txnResponse = await demoTxnApi.performTransaction(txnPayload as any, adminToken);
+        const txnBody = (await safeParseBody(txnResponse)) as Record<string, unknown>;
+
+        await attachJsonResponse(testInfo, {
+            status: txnResponse.status(),
+            headers: txnResponse.headers(),
+            body: txnBody,
+            name: resName,
+        });
+
+        if (txnBody?.rc === '69') {
+            console.log(`[RC 69] Timeout on attempt ${attempt + 1} — transaction never occurred, retrying...`);
+            if (attempt < maxRetries) {
+                await new Promise(r => setTimeout(r, 2000));
+                attempt++;
+                continue;
+            }
+            // Exhausted retries — skip this txn
+            console.warn(`[RC 69] All ${maxRetries + 1} attempts returned RC 69. Skipping this transaction.`);
+            return { txnBody, skipped: true };
+        }
+
+        // Any other RC (00, 61, etc.) — return normally
+        return { txnBody, skipped: false };
+    }
+    return { txnBody: {}, skipped: true };
+
+}
+
+import { buildDemoTxnPayload } from '../../transactions/payloadBuilder';
+
+/**
+ * Perform a transaction targeting either a standard channel via Demo TXN API,
+ * or the DIRECT channel via the customers/txns/create API.
+ */
+export async function performChannelTxnWithRetry(
+    apiClient: ApiClient,
+    adminToken: string,
+    cardId: string,
+    accId: string,
+    walletId: string,
+    channel: string,
+    amount: string,
+    testInfo: TestInfo,
+    attachmentName: string,
+    maxRetries: number = 3
+): Promise<{ txnBody: Record<string, unknown>; skipped: boolean }> {
+    let attempt = 0;
+    while (attempt <= maxRetries) {
+        const isRetry = attempt > 0;
+        const reqName = isRetry ? `${attachmentName}-req(Retry (69 case))` : `${attachmentName}-req`;
+        const resName = isRetry ? `${attachmentName}-res(Retry (69 case))` : `${attachmentName}-res`;
+
+        if (channel === 'DIRECT') {
+            const customerApi = new CustomerApi(apiClient);
+            const now = new Date();
+            const txnDate = now.toISOString().replace('T', ' ').substring(0, 19);
+            const txnRefId = `DIR${TestDataGenerator.generateRandomDigits(9)}`;
+            
+            const directPayload = {
+                txnId: txnRefId,
+                accId,
+                walletId,
+                amount,
+                txnType: 'DIRECT',
+                txnCategory: 'SPEND',
+                txnDate,
+                merchantName: 'Amazon India',
+                productName: 'ABCD',
+                currencyCode: '356',
+                mcc: '5411',
+                mid: `MID${TestDataGenerator.generateRandomDigits(10)}`,
+                tid: TestDataGenerator.generateRandomDigits(4),
+                localDateTime: txnDate,
+                merchantCity: 'Bangalore',
+                merchantZipCode: '560102'
+            };
+
+            await attachJsonRequest(testInfo, { url: '/issuance/v1/customers/txns/create', token: adminToken, payload: directPayload, name: reqName });
+            
+            const txnResponse = await customerApi.createDirectTransaction(directPayload, adminToken);
+            const txnBody = (await safeParseBody(txnResponse)) as Record<string, unknown>;
+            await attachJsonResponse(testInfo, { status: txnResponse.status(), headers: txnResponse.headers(), body: txnBody, name: resName });
+
+            const isSuccess = [200, 201].includes(txnResponse.status()) && txnBody?.txnStatus === 'SUCCESS';
+            
+            const mappedBody = {
+                ...txnBody,
+                rc: isSuccess ? '00' : (txnBody?.code || txnBody?.errorCode || '99'),
+                txnId: isSuccess ? txnBody?.txnId : undefined
+            };
+            
+            return { txnBody: mappedBody as Record<string, unknown>, skipped: false };
+        } else {
+            const demoTxnApi = new DemoTransactionApi(apiClient);
+            const txnPayload = buildDemoTxnPayload(cardId, channel as any, amount);
+            
+            await attachJsonRequest(testInfo, { url: '/issuance/v1/demoTxn', token: adminToken, payload: txnPayload, name: reqName });
+            const txnResponse = await demoTxnApi.performTransaction(txnPayload, adminToken);
+            const txnBody = (await safeParseBody(txnResponse)) as Record<string, unknown>;
+            await attachJsonResponse(testInfo, { status: txnResponse.status(), headers: txnResponse.headers(), body: txnBody, name: resName });
+
+            if (txnBody?.rc === '69') {
+                console.log(`[RC 69] Timeout on attempt ${attempt + 1} — transaction never occurred, retrying...`);
+                if (attempt < maxRetries) {
+                    await new Promise(r => setTimeout(r, 2000));
+                    attempt++;
+                    continue;
+                }
+                return { txnBody, skipped: true };
+            }
+            return { txnBody, skipped: false };
+        }
+    }
+    return { txnBody: {}, skipped: true };
 }

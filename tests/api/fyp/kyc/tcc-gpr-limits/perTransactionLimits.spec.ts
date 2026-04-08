@@ -12,7 +12,7 @@ import {
 } from '../../../helpers/apiTestUtils';
 import { TestDataGenerator } from '../../../../../utils/testDataGenerator';
 import { buildDemoTxnPayload } from '../../transactions/payloadBuilder';
-import { createFreshFypKycCard, loadFypCard } from './fypKycHelpers';
+import { createFreshFypKycCard, loadFypCard, performDemoTxnWithRetry, performChannelTxnWithRetry } from './fypKycHelpers';
 
 const ENV = process.env.ENV || 'qa';
 
@@ -105,9 +105,9 @@ test.describe('TCC GPR · KYC per-transaction limits (FYP issuer)', () => {
             const txnPayload = buildDemoTxnPayload(cardId, 'POS', limit.toString());
             await attachJsonRequest(testInfo, { url: '/issuance/v1/demoTxn', token: tokenDetails.token, payload: txnPayload, name: 'pos-valid-request' });
 
-            const txnResponse = await demoTxnApi.performTransaction(txnPayload, tokenDetails.token);
-            const txnBody = await safeParseBody(txnResponse);
-            await attachJsonResponse(testInfo, { status: txnResponse.status(), headers: txnResponse.headers(), body: txnBody, name: 'pos-valid-response' });
+            const { txnBody } = await performDemoTxnWithRetry(
+                demoTxnApi, txnPayload as any, tokenDetails.token, testInfo, 'pos-valid'
+            );
 
             expect(txnBody?.rc).toBe('00');
             console.log(`Valid POS succeeded (₹${limit.toLocaleString()})`);
@@ -138,12 +138,32 @@ test.describe('TCC GPR · KYC per-transaction limits (FYP issuer)', () => {
             const txnPayload = buildDemoTxnPayload(cardId, 'ECOM', limit.toString());
             await attachJsonRequest(testInfo, { url: '/issuance/v1/demoTxn', token: tokenDetails.token, payload: txnPayload, name: 'ecom-valid-request' });
 
-            const txnResponse = await demoTxnApi.performTransaction(txnPayload, tokenDetails.token);
-            const txnBody = await safeParseBody(txnResponse);
-            await attachJsonResponse(testInfo, { status: txnResponse.status(), headers: txnResponse.headers(), body: txnBody, name: 'ecom-valid-response' });
+            const { txnBody } = await performDemoTxnWithRetry(
+                demoTxnApi, txnPayload as any, tokenDetails.token, testInfo, 'ecom-valid'
+            );
 
             expect(txnBody?.rc).toBe('00');
             console.log(`Valid ECOM succeeded (₹${limit.toLocaleString()})`);
+        });
+    });
+
+    test(`Positive : FULL KYC DIRECT per-transaction limit (Max ₹${FYP_LIMITS.FULL_KYC.DIRECT.PER_TXN.toLocaleString()})`, async ({ request }, testInfo) => {
+        const { cardId, walletId, accId } = await createFreshFypKycCard(request, tokenDetails.token, 'FYP_FULL_KYC', undefined, testInfo);
+        const limit = FYP_LIMITS.FULL_KYC.DIRECT.PER_TXN;
+        const apiClient = new ApiClient(request);
+
+        await loadFypCard(apiClient, tokenDetails.token, cardId, walletId, FYP_LIMITS.FULL_KYC.MAX_BALANCE, FYP_LIMITS.FULL_KYC.LOAD.PER_TXN, false, undefined, testInfo);
+
+        await test.step(`Negative : DIRECT ₹${(limit + 1).toLocaleString()} (should fail)`, async () => {
+            const { txnBody } = await performChannelTxnWithRetry(apiClient, tokenDetails.token, cardId, accId, walletId, 'DIRECT', (limit + 1).toString(), testInfo, 'direct-over-limit', 0);
+            expect(txnBody?.rc).not.toBe('00');
+            console.log(`DIRECT per-txn limit enforced (rc=${txnBody?.rc})`);
+        });
+
+        await test.step(`Positive : DIRECT ₹${limit.toLocaleString()} (should succeed)`, async () => {
+            const { txnBody } = await performChannelTxnWithRetry(apiClient, tokenDetails.token, cardId, accId, walletId, 'DIRECT', limit.toString(), testInfo, 'direct-valid');
+            expect(txnBody?.rc).toBe('00');
+            console.log(`Valid DIRECT succeeded (₹${limit.toLocaleString()})`);
         });
     });
 
@@ -171,9 +191,9 @@ test.describe('TCC GPR · KYC per-transaction limits (FYP issuer)', () => {
             const txnPayload = buildDemoTxnPayload(cardId, 'TAP', limit.toString());
             await attachJsonRequest(testInfo, { url: '/issuance/v1/demoTxn', token: tokenDetails.token, payload: txnPayload, name: 'tap-valid-request' });
 
-            const txnResponse = await demoTxnApi.performTransaction(txnPayload, tokenDetails.token);
-            const txnBody = await safeParseBody(txnResponse);
-            await attachJsonResponse(testInfo, { status: txnResponse.status(), headers: txnResponse.headers(), body: txnBody, name: 'tap-valid-response' });
+            const { txnBody } = await performDemoTxnWithRetry(
+                demoTxnApi, txnPayload as any, tokenDetails.token, testInfo, 'tap-valid'
+            );
 
             expect(txnBody?.rc).toBe('00');
             console.log(`Valid TAP succeeded (₹${limit.toLocaleString()})`);
@@ -268,9 +288,9 @@ test.describe('TCC GPR · KYC per-transaction limits (FYP issuer)', () => {
         await test.step(`Positive : POS ₹${limit.toLocaleString()} (should succeed)`, async () => {
             const txnPayload = buildDemoTxnPayload(cardId, 'POS', limit.toString());
             await attachJsonRequest(testInfo, { url: '/issuance/v1/demoTxn', token: tokenDetails.token, payload: txnPayload, name: 'ekyc-pos-valid-request' });
-            const txnResponse = await demoTxnApi.performTransaction(txnPayload, tokenDetails.token);
-            const txnBody = await safeParseBody(txnResponse);
-            await attachJsonResponse(testInfo, { status: txnResponse.status(), headers: txnResponse.headers(), body: txnBody, name: 'ekyc-pos-valid-response' });
+            const { txnBody } = await performDemoTxnWithRetry(
+                demoTxnApi, txnPayload as any, tokenDetails.token, testInfo, 'ekyc-pos-valid'
+            );
             expect(txnBody?.rc).toBe('00');
         });
     });
@@ -295,9 +315,27 @@ test.describe('TCC GPR · KYC per-transaction limits (FYP issuer)', () => {
         await test.step(`Positive : ECOM ₹${limit.toLocaleString()} (should succeed)`, async () => {
             const txnPayload = buildDemoTxnPayload(cardId, 'ECOM', limit.toString());
             await attachJsonRequest(testInfo, { url: '/issuance/v1/demoTxn', token: tokenDetails.token, payload: txnPayload, name: 'ekyc-ecom-valid-request' });
-            const txnResponse = await demoTxnApi.performTransaction(txnPayload, tokenDetails.token);
-            const txnBody = await safeParseBody(txnResponse);
-            await attachJsonResponse(testInfo, { status: txnResponse.status(), headers: txnResponse.headers(), body: txnBody, name: 'ekyc-ecom-valid-response' });
+            const { txnBody } = await performDemoTxnWithRetry(
+                demoTxnApi, txnPayload as any, tokenDetails.token, testInfo, 'ekyc-ecom-valid'
+            );
+            expect(txnBody?.rc).toBe('00');
+        });
+    });
+
+    test(`Positive : EKYC DIRECT per-transaction limit (Max ₹${FYP_LIMITS.EKYC.DIRECT.PER_TXN.toLocaleString()})`, async ({ request }, testInfo) => {
+        const { cardId, walletId, accId } = await createFreshFypKycCard(request, tokenDetails.token, 'FYP_EKYC', undefined, testInfo);
+        const limit = FYP_LIMITS.EKYC.DIRECT.PER_TXN;
+        const apiClient = new ApiClient(request);
+
+        await loadFypCard(apiClient, tokenDetails.token, cardId, walletId, limit + 2000, FYP_LIMITS.EKYC.LOAD.PER_TXN, false, undefined, testInfo);
+
+        await test.step(`Negative : DIRECT ₹${(limit + 1).toLocaleString()} (should fail)`, async () => {
+            const { txnBody } = await performChannelTxnWithRetry(apiClient, tokenDetails.token, cardId, accId, walletId, 'DIRECT', (limit + 1).toString(), testInfo, 'ekyc-direct-over', 0);
+            expect(txnBody?.rc).not.toBe('00');
+        });
+
+        await test.step(`Positive : DIRECT ₹${limit.toLocaleString()} (should succeed)`, async () => {
+            const { txnBody } = await performChannelTxnWithRetry(apiClient, tokenDetails.token, cardId, accId, walletId, 'DIRECT', limit.toString(), testInfo, 'ekyc-direct-valid');
             expect(txnBody?.rc).toBe('00');
         });
     });
@@ -322,9 +360,9 @@ test.describe('TCC GPR · KYC per-transaction limits (FYP issuer)', () => {
         await test.step(`Positive : TAP ₹${limit.toLocaleString()} (should succeed)`, async () => {
             const txnPayload = buildDemoTxnPayload(cardId, 'TAP', limit.toString());
             await attachJsonRequest(testInfo, { url: '/issuance/v1/demoTxn', token: tokenDetails.token, payload: txnPayload, name: 'ekyc-tap-valid-request' });
-            const txnResponse = await demoTxnApi.performTransaction(txnPayload, tokenDetails.token);
-            const txnBody = await safeParseBody(txnResponse);
-            await attachJsonResponse(testInfo, { status: txnResponse.status(), headers: txnResponse.headers(), body: txnBody, name: 'ekyc-tap-valid-response' });
+            const { txnBody } = await performDemoTxnWithRetry(
+                demoTxnApi, txnPayload as any, tokenDetails.token, testInfo, 'ekyc-tap-valid'
+            );
             expect(txnBody?.rc).toBe('00');
         });
     });
@@ -413,9 +451,9 @@ test.describe('TCC GPR · KYC per-transaction limits (FYP issuer)', () => {
         await test.step(`Positive : POS ₹${limit.toLocaleString()} (should succeed)`, async () => {
             const txnPayload = buildDemoTxnPayload(cardId, 'POS', limit.toString());
             await attachJsonRequest(testInfo, { url: '/issuance/v1/demoTxn', token: tokenDetails.token, payload: txnPayload, name: 'min-pos-valid-request' });
-            const txnResponse = await demoTxnApi.performTransaction(txnPayload, tokenDetails.token);
-            const txnBody = await safeParseBody(txnResponse);
-            await attachJsonResponse(testInfo, { status: txnResponse.status(), headers: txnResponse.headers(), body: txnBody, name: 'min-pos-valid-response' });
+            const { txnBody } = await performDemoTxnWithRetry(
+                demoTxnApi, txnPayload as any, tokenDetails.token, testInfo, 'min-pos-valid'
+            );
             expect(txnBody?.rc).toBe('00');
         });
     });
@@ -440,9 +478,27 @@ test.describe('TCC GPR · KYC per-transaction limits (FYP issuer)', () => {
         await test.step(`Positive : ECOM ₹${limit.toLocaleString()} (should succeed)`, async () => {
             const txnPayload = buildDemoTxnPayload(cardId, 'ECOM', limit.toString());
             await attachJsonRequest(testInfo, { url: '/issuance/v1/demoTxn', token: tokenDetails.token, payload: txnPayload, name: 'min-ecom-valid-request' });
-            const txnResponse = await demoTxnApi.performTransaction(txnPayload, tokenDetails.token);
-            const txnBody = await safeParseBody(txnResponse);
-            await attachJsonResponse(testInfo, { status: txnResponse.status(), headers: txnResponse.headers(), body: txnBody, name: 'min-ecom-valid-response' });
+            const { txnBody } = await performDemoTxnWithRetry(
+                demoTxnApi, txnPayload as any, tokenDetails.token, testInfo, 'min-ecom-valid'
+            );
+            expect(txnBody?.rc).toBe('00');
+        });
+    });
+
+    test(`Positive : MIN KYC DIRECT per-transaction limit (Max ₹${FYP_LIMITS.MIN_KYC.DIRECT.PER_TXN.toLocaleString()})`, async ({ request }, testInfo) => {
+        const { cardId, walletId, accId } = await createFreshFypKycCard(request, tokenDetails.token, 'FYP_MINIMUM', undefined, testInfo);
+        const limit = FYP_LIMITS.MIN_KYC.DIRECT.PER_TXN;
+        const apiClient = new ApiClient(request);
+
+        await loadFypCard(apiClient, tokenDetails.token, cardId, walletId, FYP_LIMITS.MIN_KYC.MAX_BALANCE, FYP_LIMITS.MIN_KYC.LOAD.PER_TXN, false, undefined, testInfo);
+
+        await test.step(`Negative : DIRECT ₹${(limit + 1).toLocaleString()} (should fail)`, async () => {
+            const { txnBody } = await performChannelTxnWithRetry(apiClient, tokenDetails.token, cardId, accId, walletId, 'DIRECT', (limit + 1).toString(), testInfo, 'min-direct-over', 0);
+            expect(txnBody?.rc).not.toBe('00');
+        });
+
+        await test.step(`Positive : DIRECT ₹${limit.toLocaleString()} (should succeed)`, async () => {
+            const { txnBody } = await performChannelTxnWithRetry(apiClient, tokenDetails.token, cardId, accId, walletId, 'DIRECT', limit.toString(), testInfo, 'min-direct-valid');
             expect(txnBody?.rc).toBe('00');
         });
     });
@@ -467,9 +523,9 @@ test.describe('TCC GPR · KYC per-transaction limits (FYP issuer)', () => {
         await test.step(`Positive : TAP ₹${limit.toLocaleString()} (should succeed)`, async () => {
             const txnPayload = buildDemoTxnPayload(cardId, 'TAP', limit.toString());
             await attachJsonRequest(testInfo, { url: '/issuance/v1/demoTxn', token: tokenDetails.token, payload: txnPayload, name: 'min-tap-valid-request' });
-            const txnResponse = await demoTxnApi.performTransaction(txnPayload, tokenDetails.token);
-            const txnBody = await safeParseBody(txnResponse);
-            await attachJsonResponse(testInfo, { status: txnResponse.status(), headers: txnResponse.headers(), body: txnBody, name: 'min-tap-valid-response' });
+            const { txnBody } = await performDemoTxnWithRetry(
+                demoTxnApi, txnPayload as any, tokenDetails.token, testInfo, 'min-tap-valid'
+            );
             expect(txnBody?.rc).toBe('00');
         });
     });

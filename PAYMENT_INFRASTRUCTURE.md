@@ -30,7 +30,6 @@ flowchart TD
     BC -->|If Declined| FAIL1[Issuer Declined]
     
     LE -->|All Ledgers Created| SUCCESS[Success Response]
-    LE -->|Ledger Failure| FAIL2[Transaction Failed]
     
     SUCCESS -->|Return Path| LARS
     LARS -->|Response| SW
@@ -43,7 +42,6 @@ flowchart TD
     VW -->|Webhook Declined| FAIL5[Webhook Validation Failed]
     
     style FAIL1 fill:#ff6b6b
-    style FAIL2 fill:#ff6b6b
     style FAIL3 fill:#ff6b6b
     style FAIL4 fill:#ff6b6b
     style FAIL5 fill:#ff6b6b
@@ -57,7 +55,6 @@ flowchart TD
 | Rule Engine | Business Rules Violation | Transaction Declined |
 | Validate Webhook | Partner Decline (if configured) | Transaction Declined |
 | Bank Call | Issuer Authorization Failure | Issuer Declined |
-| Ledger Entries | Ledger Creation Failure | Transaction Failed |
 
 **Test Coverage Integration:**
 Represented via: `tests/api/indianbank/transactions/demoTransactions.spec.ts`
@@ -105,12 +102,12 @@ flowchart TD
     
     LE -->|Apply ncmcDeltaBalance| LE
     LE -->|All Ledgers Created| SUCCESS[Success Response]
-    LE -->|Ledger Failure| FAIL3[Transaction Failed]
     
     SUCCESS -->|POST /notify-txn| WH
     WH -.->|Acknowledgment| SUCCESS
     
-    SUCCESS -.->|HTTP 200 Final Response| TA
+    SUCCESS -.->|HTTP 200 Final Response| LARS
+    LARS -.->|Return Response| TA
     
     BV -->|Validation Failed| FAIL1[Basic Validation Failed]
     
@@ -118,7 +115,6 @@ flowchart TD
     style BC fill:#ffd43b,stroke:#333,stroke-dasharray: 5 5
     style FAIL1 fill:#ff6b6b
     style FAIL2 fill:#ff6b6b
-    style FAIL3 fill:#ff6b6b
     style SUCCESS fill:#51cf66
     style SKIP fill:#74c0fc
 ```
@@ -137,11 +133,10 @@ flowchart TD
 * **Success Response** - Return to test automation
 
 ### Failure Points
-|                 Stage | Failure Type | Result |
+| Stage | Failure Type | Result |
 | --- | --- | --- |
 | Basic Validation | Format/Card State | Transaction Rejected |
 | Validate Webhook | Partner Decline (`statusCode: 01`) | Transaction Declined |
-| Ledger Entries   | Ledger Creation Failure          | Transaction Failed |
 
 **Test Coverage Integration:**
 Represented via: `tests/api/phonepe/webhooks/lars-e2e/larsPositiveE2E.spec.ts`
@@ -180,7 +175,6 @@ flowchart LR
     BANK -->|Declined| DECLINE
     
     LEDGER -->|Success| NOTIFY[Notify Webhook if Configured]
-    LEDGER -->|Failed| DECLINE
     
     NOTIFY --> FINAL[Return Success]
     

@@ -154,48 +154,5 @@ Edge Cases: `tests/api/phonepe/webhooks/lars-e2e/larsNegativeE2E.spec.ts`
 ### Advanced Testing: Webhook Impersonation
 For partner programs, the E2E framework actively spawns temporary backend domains (via `WebhookSiteReceiver`) and attaches them to the sandbox routing table, essentially impersonating PhonePe servers to track and audit the final schema shapes sent by Card91 during active callback hooks (`/validate-txn` and `/notify-txn`).
 
----
 
-## 4. Decision Matrix: NCMC Special Handling
 
-```mermaid
-flowchart LR
-    START[Transaction Initiated] -->|Check Card Type| NCMC{NCMC Card?}
-    NCMC -->|Yes - PhonePe Only| SKIP_BANK[Skip Bank Call]
-    NCMC -->|No - Standard Card| BANK[Call Bank Integration]
-    
-    SKIP_BANK -->|Check Config| WH{Webhook Configured?}
-    WH -->|Yes| VALIDATE[Call Partner Webhook]
-    WH -->|No| LEDGER[Direct to Ledger]
-    
-    VALIDATE -->|statusCode: 00| LEDGER
-    VALIDATE -->|statusCode: 01| DECLINE[Decline Transaction]
-    
-    BANK -->|Approved| LEDGER
-    BANK -->|Declined| DECLINE
-    
-    LEDGER -->|Success| NOTIFY[Notify Webhook if Configured]
-    
-    NOTIFY --> FINAL[Return Success]
-    
-    style NCMC fill:#fab005
-    style SKIP_BANK fill:#74c0fc
-    style DECLINE fill:#ff6b6b
-    style FINAL fill:#51cf66
-```
-
-### Summary of Key Differences
-
-| Aspect | Standard Issuer Flow | PhonePe NCMC Flow |
-| --- | --- | --- |
-| **Entry Point** | `/issuance/v1/demoTxn` | `/lars/v2/txn/create` |
-| **Demo Txn API** | ✅ Required | ❌ Skipped |
-| **Issuer Processor** | ✅ Required | ❌ Skipped |
-| **Switch** | ✅ Required | ❌ Skipped |
-| **Basic Validation** | ✅ Required | ✅ Required |
-| **Rule Engine** | ✅ Required | ❌ NOT Present |
-| **Validate Webhook** | ✅ If Configured | ✅ If Configured (Org Level) |
-| **Bank Call (BIS)** | ✅ Required | ❌ Never Called (NCMC) |
-| **Ledger Entries** | ✅ Required | ✅ Required (uses `ncmcDeltaBalance`) |
-| **Notify Webhook** | ✅ If Configured | ✅ If Configured |
-| **Card Type** | Standard Debit/Credit | NCMC Only |

@@ -1,6 +1,6 @@
 # LARS Webhook E2E Testing: Business Logic & Test Flow (PPI Lars Phonepe DB)
 
-This document outlines the architecture, business logic, and testing workflow for the LARS (Local Area Recognition System) NCMC transaction integration tests within the Card91 / PhonePe sandbox environment.
+This document outlines the architecture, business logic, and testing workflow for the LARS (Ledger and Reconciliation System) NCMC transaction integration tests within the Card91 / PhonePe sandbox environment.
 
 ## 1. Overview & Objectives
 

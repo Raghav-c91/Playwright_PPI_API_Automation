@@ -9,13 +9,18 @@ export class ApiClient {
 
   async post(endpoint: string, data: unknown, options?: Parameters<APIRequestContext['post']>[1]): Promise<APIResponse> {
     const { headers, ...restOptions } = options || {};
-    return await this.request.post(endpoint, {
-      data,
+    const postOptions: Parameters<APIRequestContext['post']>[1] = {
       ...restOptions,
       headers: {
         ...headers,
       },
-    });
+    };
+
+    if (data !== undefined) {
+      postOptions.data = data;
+    }
+
+    return await this.request.post(endpoint, postOptions);
   }
 
   async put(endpoint: string, data: unknown, options?: Parameters<APIRequestContext['put']>[1]): Promise<APIResponse> {

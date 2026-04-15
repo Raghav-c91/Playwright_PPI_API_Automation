@@ -19,12 +19,15 @@ const phonepeBaseURL = env === 'qa'
     ? 'https://ppi-api.ppsb.card91.in/'
     : process.env.PHONEPE_BASE_URL || 'https://ppi-api.ppsb.card91.in/';
 
-// LARS (transaction simulation) runs on its own domain
+// LARS (transaction simulation) — PhonePe-specific domain
 export const larsBaseURL = env === 'qa'
   ? 'https://ppi-lars.ppqa.card91.in'
   : env === 'sb'
     ? 'https://ppi-lars.ppsb.card91.in'
     : process.env.LARS_BASE_URL || 'https://ppi-lars.ppsb.card91.in';
+
+// Standard issuer LARS URL — same domain as the base API (no separate LARS domain)
+export const standardLarsBaseURL = baseURL.replace(/\/$/, '');
 
 // IOB Customer portal URL
 export const iobCustomerBaseUrl = env === 'qa'
@@ -75,7 +78,6 @@ export default defineConfig({
   use: {
     extraHTTPHeaders: {
       'Accept': 'application/json',
-      'Content-Type': 'application/json',
     },
     trace: 'retain-on-failure',
   },

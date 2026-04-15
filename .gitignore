@@ -23,6 +23,9 @@ build/
 # IDE
 .vscode/
 .cursor/
+.agent/
+.planning/
+.auth
 .idea/
 *.swp
 *.swo
@@ -35,6 +38,9 @@ Thumbs.db
 # Logs
 logs/
 *.log
+
+#data
+data/
 
 # Temporary files
 tmp/
